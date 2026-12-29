@@ -177,16 +177,16 @@ export default function Settings({ data, list, metric, guide, products, lastBack
 
       <section className="panel">
         <h2>Tägliche Preise</h2>
-        <p className="muted">GitHub holt einmal am Tag die Preise der Karten aus deiner Kartenliste. Beim Öffnen trägt die App die fehlenden Tage nach.</p>
-        <p className="muted">{daily?.updated ? `Zuletzt gesammelt am ${dateDe(daily.updated.slice(0, 10))}` : 'Noch keine gesammelten Preise'}{daily && cards.length > 0 && ` · ${cards.length - missing} von ${cards.length} Karten dabei`}</p>
-        {missing > 0 && <p className="error">{missing === 1 ? '1 Karte fehlt' : `${missing} Karten fehlen`} noch. Kartenliste neu exportieren und auf GitHub im Ordner „data“ hochladen.</p>}
+        <p className="muted">GitHub holt einmal am Tag die Preise der Karten und Sealed-Produkte aus deiner Kartenliste. Beim Öffnen trägt die App die fehlenden Tage nach.</p>
+        <p className="muted">{daily?.updated ? `Zuletzt gesammelt am ${dateDe(daily.updated.slice(0, 10))}` : 'Noch keine gesammelten Preise'}{daily && cards.length > 0 && ` · ${cards.length - missing} von ${cards.length} Positionen dabei`}</p>
+        {missing > 0 && <p className="error">{missing === 1 ? '1 Position fehlt' : `${missing} Positionen fehlen`} noch. Kartenliste neu exportieren und auf GitHub im Ordner „data“ hochladen.</p>}
         <button className="secondary full" disabled={!cards.length} onClick={() => saveFile('watchlist.json', JSON.stringify(cards, null, 1), 'application/json')}><Download size={17} /> Kartenliste exportieren</button>
-        <p className="muted">Die Liste ist auf GitHub öffentlich. Sie enthält nur Kartenkennung, Sprache und Variante, keine Preise, Mengen oder Käufe.</p>
+        <p className="muted">Die Liste ist auf GitHub öffentlich. Sie enthält nur Kennungen, Sprache und Variante, keine Preise, Mengen oder Käufe.</p>
       </section>
 
       <section className="panel">
         <h2><FileUp size={16} /> Cardmarket-Dateien</h2>
-        <p className="muted">Für Sealed-Preise. Auf cardmarket.com/Data/Download (ggf. anmelden) für Pokémon die <b>Preisdatei (Price Guide)</b> und die <b>Produktliste für Nicht-Einzelkarten</b> herunterladen und hier auswählen.</p>
+        <p className="muted">Sealed-Preise holt die App normalerweise selbst. Falls nicht: Auf cardmarket.com/Data/Download (ggf. anmelden) für Pokémon die <b>Preisdatei (Price Guide)</b> und die <b>Produktliste für Nicht-Einzelkarten</b> herunterladen und hier auswählen.</p>
         {picker('Cardmarket-Datei(en) importieren', '.json,application/json', importCardmarket, true)}
         <p className="muted">{guide ? `Preisdatei vom ${dateDe(guide.date)}` : 'Keine Preisdatei geladen'} · {products.length ? `${products.length.toLocaleString('de-DE')} Produkte` : 'keine Produktliste'}</p>
         {note('cm')}
@@ -195,7 +195,7 @@ export default function Settings({ data, list, metric, guide, products, lastBack
       <section className="panel">
         <h2>Auf dem iPhone installieren</h2>
         <p className="muted">In Safari öffnen → Teilen → „Zum Home-Bildschirm“. Wichtig: Die installierte App hat einen eigenen Speicher. Also zuerst installieren, dann Karten eintragen.</p>
-        <p className="muted">PokéPortfolio 1.4.1 · Keine Registrierung · Keine Cloud · Kartendaten: TCGdex. Inoffizielle private App, nicht mit Nintendo, The Pokémon Company oder Cardmarket verbunden.</p>
+        <p className="muted">PokéPortfolio 1.5 · Keine Registrierung · Keine Cloud · Kartendaten: TCGdex. Inoffizielle private App, nicht mit Nintendo, The Pokémon Company oder Cardmarket verbunden.</p>
       </section>
     </main>
   );

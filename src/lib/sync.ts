@@ -3,13 +3,13 @@ import type { CardLink, Data, Item, Metric, Snapshot } from './types';
 
 export const METRICS: Metric[] = ['trend', 'avg7', 'avg30', 'avg', 'low'];
 /** Nur was zum Abrufen nötig ist – die Datei ist öffentlich. */
-export type Watch = CardLink & { cardmarketId?: number };
+export type Watch = (CardLink & { cardmarketId?: number; sealed?: undefined }) | { sealed: true; cardmarketId: number };
 export type Day = [date: string, cents: Partial<Record<Metric, number>>];
 export type PriceHistory = { updated: string; cards: Record<string, Day[]> };
 
-export const watchKey = (w: Watch) => [w.lang, w.tcgdexId, w.variantType ?? '', w.foil ?? '', w.cardmarketId ?? ''].join('|');
-const watchOf = (i: Item): Watch => ({ ...i.link!, cardmarketId: i.cardmarketId });
-const tracked = (i: Item) => i.kind === 'card' && i.autoPrice && !!i.link;
+export const watchKey = (w: Watch) => w.sealed ? `cm|${w.cardmarketId}` : [w.lang, w.tcgdexId, w.variantType ?? '', w.foil ?? '', w.cardmarketId ?? ''].join('|');
+const watchOf = (i: Item): Watch => i.kind === 'sealed' ? { sealed: true, cardmarketId: i.cardmarketId! } : { ...i.link!, cardmarketId: i.cardmarketId };
+const tracked = (i: Item) => i.autoPrice && (i.kind === 'card' ? !!i.link : !!i.cardmarketId);
 
 export function watchlist(items: Item[]): Watch[] {
   const map = new Map(items.filter(tracked).map((i) => [watchKey(watchOf(i)), watchOf(i)]));
@@ -34,7 +34,7 @@ export function backfill(data: Pick<Data, 'items' | 'snapshots'>, h: PriceHistor
       const before = known[at - 1];
       if (before && before.source !== 'manual' && before.unitCents === unitCents) continue;
       const snap: Snapshot = {
-        id: `tag-${item.id}-${date}`, itemId: item.id, date, fetchedAt: `${date}T12:00:00.000Z`, unitCents, currency: 'EUR', source: 'tcgdex',
+        id: `tag-${item.id}-${date}`, itemId: item.id, date, fetchedAt: `${date}T12:00:00.000Z`, unitCents, currency: 'EUR', source: item.kind === 'sealed' ? 'cardmarket' : 'tcgdex',
         ref: `${label}${item.cardmarketId ? ` · Produkt ${item.cardmarketId}` : ''}`,
       };
       known.splice(at, 0, snap);

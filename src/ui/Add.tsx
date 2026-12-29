@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ChevronLeft, Package, Search, Plus } from 'lucide-react';
 import type { Data, Expense, Item, Metric, Snapshot } from '../lib/types';
 import { getCard, priceFrom, searchCards, type CardDetail, type CardHit, type Lang, type Variant } from '../lib/tcgdex';
@@ -12,11 +12,11 @@ import { useOnce } from './useOnce';
 
 type Props = {
   data: Data; setPairs: SetPair[]; metric: Metric; guide: Guide | null; products: Product[]; onProducts: (p: Product[]) => void;
-  onSaved: (id: string) => void; onExpense: () => void;
+  onSaved: (id: string) => void; onExpense: () => void; onSealed: () => void;
 };
 const LANG_NAME: Record<Lang, string> = { de: 'Deutsch', en: 'Englisch', ja: 'Japanisch' };
 
-export default function Add({ data, setPairs, metric, guide, products, onProducts, onSaved, onExpense }: Props) {
+export default function Add({ data, setPairs, metric, guide, products, onProducts, onSaved, onExpense, onSealed }: Props) {
   const [kind, setKind] = useState<Item['kind'] | 'expense'>('card');
   const [adjust, setAdjust] = useState(false);
   const once = useOnce();
@@ -26,6 +26,7 @@ export default function Add({ data, setPairs, metric, guide, products, onProduct
   const [draft, setDraft] = useState(() => draftOf());
   const [value, setValue] = useState('');
   const [query, setQuery] = useState('');
+  const [sealedQuery, setSealedQuery] = useState(''); // erst beim Absenden gesucht
   const [lang, setLang] = useState<Lang>('de');
   const [hits, setHits] = useState<CardHit[] | null>(null);
   const [card, setCard] = useState<CardDetail | null>(null);
@@ -50,9 +51,9 @@ export default function Add({ data, setPairs, metric, guide, products, onProduct
   }
 
   const reset = (k: Item['kind'] | 'expense' = kind) => {
-    setKind(k); setItem(emptyItem(k === 'sealed' ? 'sealed' : 'card')); setCard(null); setVariant(null); setHits(null); setQuery('');
+    setKind(k); setItem(emptyItem(k === 'sealed' ? 'sealed' : 'card')); setCard(null); setVariant(null); setHits(null); setQuery(''); setSealedQuery('');
     setError(''); setSearchError(''); setDraft(draftOf()); setValue(''); setAdjust(false);
-    if (k === 'sealed') loadProducts();
+    if (k === 'sealed') loadProducts().then(onSealed);
     scrollTo(0, 0);
   };
 
@@ -138,7 +139,10 @@ export default function Add({ data, setPairs, metric, guide, products, onProduct
     } catch (e) { setError(`Speichern fehlgeschlagen: ${(e as Error).message}`); }
   }
 
-  const productHits = kind === 'sealed' && !item.cardmarketId ? searchProducts(products, query, 25, de) : [];
+  const productHits = useMemo(
+    () => (kind === 'sealed' && !item.cardmarketId ? searchProducts(products, sealedQuery, 25, (n) => germanName(n, setPairs)) : []),
+    [kind, item.cardmarketId, products, sealedQuery, setPairs],
+  );
   const picked = kind === 'card' ? !!card : kind === 'sealed' ? !!item.cardmarketId : false;
 
   return (
@@ -174,9 +178,14 @@ export default function Add({ data, setPairs, metric, guide, products, onProduct
             <section className="panel">
               <h2>{kind === 'card' ? 'Karte suchen' : 'Produkt suchen'}</h2>
               <p className="muted">{kind === 'card' ? '„Gengar“, „Gengar 154“ oder „Glurak 30 Jahre“. Oder unten selbst eintragen.' : 'z. B. „151 Top-Trainer-Box“ oder „30 Jahre“. Deutsch oder Englisch.'}</p>
-              <form className="searchbox" onSubmit={(e) => { e.preventDefault(); if (kind === 'card') run(); }}>
+              <form className="searchbox" onSubmit={(e) => {
+                e.preventDefault();
+                (document.activeElement as HTMLElement | null)?.blur(); // Tastatur schließen, Treffer sichtbar
+                if (kind === 'card') run(); else setSealedQuery(query);
+              }}>
                 <Search />
                 <input type="search" enterKeyHint="search" placeholder={kind === 'sealed' ? 'Produktname' : lang === 'de' ? 'z. B. Glurak 30 Jahre' : lang === 'en' ? 'e.g. Charizard 151' : '例: リザードン'} value={query} onChange={(e) => setQuery(e.target.value)} />
+                {kind === 'sealed' && <button>Suchen</button>}
                 {kind === 'card' && (
                   <>
                     <select aria-label="Kartensprache" value={lang} onChange={(e) => { setLang(e.target.value as Lang); setHits(null); }}>
@@ -209,7 +218,7 @@ export default function Add({ data, setPairs, metric, guide, products, onProduct
                       <button className="secondary full" onClick={() => loadProducts(true)}>Erneut automatisch versuchen</button>
                     </div>
                   )}
-                  {query.trim() && products.length > 0 && !productHits.length && <p className="muted">Kein Produkt gefunden. Versuche den englischen Namen oder trage es unten selbst ein.</p>}
+                  {sealedQuery.trim() && products.length > 0 && !productHits.length && <p className="muted">Kein Produkt gefunden. Versuche den englischen Namen oder trage es unten selbst ein.</p>}
                   {productHits.map((p) => (
                     <button className="result" key={p.id} onClick={() => setItem({ ...item, name: de(p.name), productType: guessProductType(p.name), cardmarketId: p.id, autoPrice: true })}>
                       <Package size={22} /><span><b>{de(p.name)}</b><small>{de(p.name) === p.name ? p.category : p.name}</small></span><Plus size={16} />
@@ -249,7 +258,7 @@ export default function Add({ data, setPairs, metric, guide, products, onProduct
             <label className="check"><input type="checkbox" checked={item.autoPrice || adjust} disabled={adjust || !!value} onChange={(e) => setItem({ ...item, autoPrice: e.target.checked })} /> Preis automatisch übernehmen</label>
             <label className="check"><input type="checkbox" checked={adjust} onChange={(e) => setAdjust(e.target.checked)} /> Preis manuell anpassen</label>
           </>
-        ) : <p className="muted">{kind === 'card' ? 'Für diese Ausführung gibt es keinen verlässlichen automatischen Preis.' : 'Ohne geladene Preisdatei trägst du den Wert selbst ein – oder später.'}</p>}
+        ) : <p className="muted">{kind === 'card' ? 'Für diese Ausführung gibt es keinen verlässlichen automatischen Preis.' : 'Noch kein Preis da. Lässt du das Feld leer, wird er automatisch nachgetragen, sobald Cardmarket einen liefert.'}</p>}
         {(suggestion === null || adjust || !item.autoPrice || value) && (
           <Field label={adjust ? 'Dein Preis pro Stück (€)' : 'Eigener Wert pro Stück (€)'} hint={adjust ? 'Folgt prozentual dem Cardmarket-Trend.' : undefined}>
             <input inputMode="decimal" placeholder="0,00" value={value} onChange={(e) => setValue(e.target.value)} />

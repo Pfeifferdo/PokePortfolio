@@ -11,7 +11,7 @@ const snap = (date: string, unitCents: number, source: Snapshot['source'] = 'tcg
 const history = parseHistory({ updated: '2027-01-05', cards: { [key]: [['2027-01-01', { trend: 100 }], ['2027-01-02', { trend: 100 }], ['2027-01-03', { trend: 120, low: -1 }], ['2027-01-04', { trend: 130 }]] } })!;
 
 test('Kartenliste: nur automatische Karten, ohne Doppelte und ohne private Angaben', () => {
-  const list = watchlist([card('a'), card('b', { notes: 'geheim' }), card('c', { autoPrice: false }), card('d', { kind: 'sealed' })]);
+  const list = watchlist([card('a'), card('b', { notes: 'geheim' }), card('c', { autoPrice: false }), card('d', { kind: 'sealed', cardmarketId: undefined })]);
   expect(list).toEqual([{ tcgdexId: 'sv-1', lang: 'de', variantType: 'holo', cardmarketId: 5 }]);
 });
 
@@ -26,4 +26,11 @@ test('kaputte Datei und fehlende Karten', () => {
   expect(parseHistory('<html>')).toBeNull();
   expect(history.cards[key][2][1]).toEqual({ trend: 120 });
   expect(missingInHistory([card('a', { cardmarketId: 9 })], history)).toBe(1);
+});
+
+test('Sealed mit Cardmarket-Nummer kommt in die Liste und wird nachgetragen', () => {
+  const box = { id: 'b', kind: 'sealed', autoPrice: true, cardmarketId: 9 } as Item;
+  expect(watchlist([box])).toEqual([{ sealed: true, cardmarketId: 9 }]);
+  const h = parseHistory({ updated: 'x', cards: { 'cm|9': [['2027-01-01', { trend: 5000 }]] } })!;
+  expect(backfill({ items: [box], snapshots: [] }, h, 'trend', 'x')).toMatchObject([{ unitCents: 5000, source: 'cardmarket' }]);
 });

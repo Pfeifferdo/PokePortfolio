@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Archive, LayoutDashboard, Plus, Settings as Gear, WifiOff } from 'lucide-react';
 import { positions } from './lib/calc';
 import { getMeta, loadAll, setMeta, write } from './lib/db';
-import { refreshPrices, reportText, tcgdexProvider } from './lib/prices';
-import type { Guide, Product } from './lib/cardmarket';
+import { cardmarketFileProvider, refreshPrices, reportText, tcgdexProvider } from './lib/prices';
+import { downloadGuide, type Guide, type Product } from './lib/cardmarket';
 import type { SetPair } from './lib/german';
 import { setPairs as loadSetPairs } from './lib/tcgdex';
 import { METRIC_LABEL, type Data, type Deko, type Metric } from './lib/types';
@@ -53,6 +53,34 @@ export default function App() {
     } catch { /* beim nächsten Öffnen erneut */ }
   }, [reload]);
 
+  /** Sealed-Preise: Cardmarket-Preisdatei höchstens einmal am Tag holen und auf die Positionen anwenden. */
+  const sealedBusy = useRef(false);
+  const sealed = useCallback(async (m: Metric, forAdd = false) => {
+    if (sealedBusy.current) return;
+    sealedBusy.current = true;
+    try {
+      const all = await loadAll();
+      const wanted = (i: Data['items'][number]) => i.autoPrice && !i.link && !!i.cardmarketId;
+      if (!forAdd && !all.items.some(wanted)) return; // ohne Sealed keinen Download
+      let g = (await getMeta<Guide>('guide')) ?? null;
+      if (navigator.onLine && (!g || Date.now() - Number(localStorage.getItem('guideAt') ?? 0) > DAY / 2)) {
+        try {
+          const products = (await getMeta<Product[]>('products')) ?? [];
+          g = await downloadGuide(new Set(products.length ? [...products.map((p) => p.id), ...all.items.flatMap((i) => i.cardmarketId ?? [])] : []));
+          await setMeta('guide', g);
+          setGuide(g);
+          localStorage.setItem('guideAt', String(Date.now()));
+        } catch { /* gespeicherte Preisdatei weiter nutzen */ }
+      }
+      if (!g) return;
+      const now = await loadAll();
+      const report = await refreshPrices({ ...now, items: now.items.filter(wanted) }, cardmarketFileProvider(g), m);
+      if (!report.data.items.length) return;
+      await write(report.data);
+      await reload();
+    } finally { sealedBusy.current = false; }
+  }, [reload]);
+
   const refresh = useCallback(async (onlyDue: boolean, m: Metric) => {
     if (running.current) return;
     if (!navigator.onLine) { if (!onlyDue) setStatus('Offline – es wurden keine Preise abgerufen.'); return; }
@@ -94,7 +122,7 @@ export default function App() {
         navigator.storage?.persist?.().catch(() => {});
         setPairs((await getMeta<SetPair[]>('setPairs')) ?? []);
         loadSetPairs().then((p) => { setPairs(p); setMeta('setPairs', p); }).catch(() => {});
-        sync(m).then(() => refresh(true, m));
+        sync(m).then(() => sealed(m)).then(() => refresh(true, m));
       } catch (e) {
         setFatal(`Der lokale Speicher konnte nicht geöffnet werden (${(e as Error).message}). Privates Surfen beenden oder die App neu laden.`);
       }
@@ -102,10 +130,10 @@ export default function App() {
     const update = () => setOnline(navigator.onLine);
     addEventListener('online', update);
     addEventListener('offline', update);
-    const visible = () => { if (document.visibilityState === 'visible') getMeta<Metric>('metric').then((m) => sync(m ?? 'trend')); };
+    const visible = () => { if (document.visibilityState === 'visible') getMeta<Metric>('metric').then((m) => sync(m ?? 'trend').then(() => sealed(m ?? 'trend'))); };
     document.addEventListener('visibilitychange', visible);
     return () => { document.removeEventListener('visibilitychange', visible); removeEventListener('online', update); removeEventListener('offline', update); };
-  }, [reload, refresh, sync]);
+  }, [reload, refresh, sync, sealed]);
 
   const list = useMemo(() => (data ? positions(data) : []), [data]);
   const open = list.find((p) => p.item.id === openId);
@@ -125,7 +153,7 @@ export default function App() {
       {!online && <p className="offline" role="status"><WifiOff size={12} /> Offline</p>}
       {tab === 'home' && <Home list={list} expenses={data.expenses} deko={dekoImages} onOpen={setOpenId} onAdd={() => go('add')} onAll={() => go('collection')} onBackup={() => go('settings')} onRefresh={manualRefresh} refreshing={refreshing} status={status} backupDue={backupDue} />}
       {tab === 'collection' && <Collection list={list} onOpen={setOpenId} filters={filters} setFilters={setFilters} />}
-      {tab === 'add' && <Add data={data} setPairs={pairs} metric={metric} guide={guide} products={products} onProducts={setProducts} onExpense={async () => { await reload(); go('home'); }} onSaved={async (id) => { await reload(); go('collection'); setOpenId(id); }} />}
+      {tab === 'add' && <Add data={data} setPairs={pairs} metric={metric} guide={guide} products={products} onProducts={setProducts} onSealed={() => sealed(metric, true)} onExpense={async () => { await reload(); go('home'); }} onSaved={async (id) => { await reload(); go('collection'); setOpenId(id); sealed(metric); }} />}
       {tab === 'settings' && <Settings data={data} list={list} metric={metric} guide={guide} products={products} lastBackup={lastBackup}
         onMetric={(m) => { setMetric(m); setMeta('metric', m); }} onGuide={setGuide} onProducts={setProducts}
         daily={daily} deko={deko} onDeko={(d) => { setDeko(d); setMeta('deko', d); }}

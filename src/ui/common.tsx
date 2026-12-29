@@ -66,7 +66,9 @@ export function Head({ eyebrow, title, action }: { eyebrow: string; title: strin
   const bar = useRef<HTMLDivElement>(null);
   const [small, setSmall] = useState(false);
   useEffect(() => {
-    const check = () => setSmall(big.current!.getBoundingClientRect().bottom < bar.current!.offsetHeight);
+    const check = () => {
+      if (big.current && bar.current) setSmall(big.current.getBoundingClientRect().bottom < bar.current.offsetHeight);
+    };
     check();
     addEventListener('scroll', check, { passive: true });
     return () => removeEventListener('scroll', check);

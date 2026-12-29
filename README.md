@@ -1,4 +1,4 @@
-# PokéPortfolio 1.4
+# PokéPortfolio 1.5
 
 Sammlungs-App (PWA) für Pokémon-Karten und versiegelte Produkte. Daten nur auf dem Gerät.
 
@@ -8,7 +8,7 @@ Settings → Pages → Source "GitHub Actions". Jeder Push auf `main` testet, ba
 ## Tägliche Preise
 In der App: Mehr → Kartenliste exportieren → `watchlist.json` im Repository unter `data/` hochladen.
 `.github/workflows/pages.yml` läuft täglich (05:23 UTC, kann sich verspäten), ergänzt `data/preise.json` und veröffentlicht neu.
-Die App trägt fehlende Tage beim Öffnen nach. Nur Karten aus der Suche, keine Sealed-Produkte.
+Die App trägt fehlende Tage beim Öffnen nach. Karten aus der Suche und Sealed-Produkte mit Cardmarket-Nummer (aus der öffentlichen Cardmarket-Preisdatei).
 Schaltet GitHub den Zeitplan wegen Inaktivität ab: Actions → Workflow → Enable.
 
 ## Neu in 1.3

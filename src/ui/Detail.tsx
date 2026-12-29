@@ -168,7 +168,7 @@ export default function Detail({ p, data, setPairs, onClose, onChanged, onRefres
           <>
             <label className="check"><input type="checkbox" checked={item.autoPrice} onChange={(e) => run(() => write({ items: [{ ...item, autoPrice: e.target.checked }] }))} /> Automatisch aktualisieren</label>
             {item.autoPrice && item.link && <button className="secondary full" disabled={refreshing} onClick={onRefresh}><RefreshCw size={16} /> {refreshing ? 'Läuft…' : 'Preise jetzt abrufen'}</button>}
-            {item.autoPrice && !item.link && <p className="muted">Neue Preise kommen beim Import der Cardmarket-Preisdatei unter „Mehr“.</p>}
+            {item.autoPrice && !item.link && <p className="muted">Neue Preise holt die App beim Öffnen selbst von Cardmarket.</p>}
             {item.lastCheck && <p className={item.lastCheck.ok ? 'muted' : 'error'}>Letzte Prüfung {dateDe(today(new Date(item.lastCheck.at)))}: {item.lastCheck.message}</p>}
           </>
         )}

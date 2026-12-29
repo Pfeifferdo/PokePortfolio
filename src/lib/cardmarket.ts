@@ -66,4 +66,20 @@ export async function downloadProducts(): Promise<Product[]> {
   }
   throw new Error('Die Produktliste konnte nicht automatisch geladen werden.');
 }
+export const GUIDE_URL = 'https://downloads.s3.cardmarket.com/productCatalog/priceGuide/price_guide_6.json';
+
+/** Aktuelle Preisdatei holen. Behalten werden nur die Nummern aus `keep`, damit der Speicher klein bleibt. */
+export async function downloadGuide(keep: Set<number>): Promise<Guide> {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 60000);
+  try {
+    const r = await fetch(GUIDE_URL, { signal: ctl.signal });
+    if (!r.ok) throw new Error(`Cardmarket antwortet mit Fehler ${r.status}.`);
+    const parsed = parseFile(await r.text());
+    if (!('guide' in parsed)) throw new Error('Keine Preisdatei erhalten.');
+    if (!keep.size) return parsed.guide;
+    return { date: parsed.guide.date, prices: new Map([...parsed.guide.prices].filter(([id]) => keep.has(id))) };
+  } finally { clearTimeout(timer); }
+}
+
 export const PRODUCT_FILE_URL = PRODUCT_URLS[0];
