@@ -1,0 +1,54 @@
+# PokéPortfolio 1.4
+
+Sammlungs-App (PWA) für Pokémon-Karten und versiegelte Produkte. Daten nur auf dem Gerät.
+
+## Veröffentlichen (GitHub Actions)
+Settings → Pages → Source "GitHub Actions". Jeder Push auf `main` testet, baut und veröffentlicht.
+
+## Tägliche Preise
+In der App: Mehr → Kartenliste exportieren → `watchlist.json` im Repository unter `data/` hochladen.
+`.github/workflows/pages.yml` läuft täglich (05:23 UTC, kann sich verspäten), ergänzt `data/preise.json` und veröffentlicht neu.
+Die App trägt fehlende Tage beim Öffnen nach. Nur Karten aus der Suche, keine Sealed-Produkte.
+Schaltet GitHub den Zeitplan wegen Inaktivität ab: Actions → Workflow → Enable.
+
+## Neu in 1.3
+Packs-Bilanz, deutsche Sealed-Namen, eigener Cardmarket-Link, Fehler beim Preisfeld behoben, Nebel-Design, GitHub-Pages-Ausgabe.
+Die Produktliste wird direkt bei Cardmarket geladen; blockiert das, einmal per Datei importieren (die Netlify-Weiterleitung entfällt).
+
+## Später (vereinbart)
+- Cardmarket-Preisdatei einbinden bzw. automatisch laden
+- Ältere Preishistorie nachladen/importieren
+- Datensicherung nach iCloud bzw. Synchronisierung mit dem PC
+
+## Preise
+| Was | Quelle | Wie |
+|---|---|---|
+| Einzelkarten aus der Suche | Cardmarket-Werte über TCGdex | beim App-Start (höchstens 1× täglich) oder per Knopf |
+| Versiegelte Produkte | offizielle Cardmarket-Dateien | du lädst sie herunter und importierst sie |
+| Alles andere | dein eigener Wert | manuell |
+
+Cardmarket-Dateien: https://www.cardmarket.com/Data/Download → Pokémon → Price Guide und Produktliste (Nicht-Einzelkarten).
+
+**Grenzen**
+- Werte sind Richtwerte je Produkt, nicht getrennt nach Sprache oder Zustand. Bei deutschen, gespielten oder gegradeten Karten ggf. eigenen Wert eintragen.
+- Keine Aktualisierung, während die App geschlossen ist.
+- Fehlt für eine Ausführung (z. B. Reverse Holo) ein Preis, wird keiner angezeigt.
+- TCGdex: kostenlos, ohne Schlüssel; kein festes Limit veröffentlicht, Bitte um rücksichtsvolle Nutzung (https://tcgdex.dev/faq). Datenbank unter MIT-Lizenz.
+- Für die Cardmarket-Dateien nennt die Ankündigung keine eigenen Nutzungsbedingungen; es gelten die AGB von Cardmarket. Nur privat nutzen, nicht weiterverbreiten.
+
+## Noch nicht mit echten Diensten getestet
+Die Entwicklungsumgebung konnte TCGdex und Cardmarket nicht erreichen. Kartensuche und Preisabruf wurden mit nachgebildeten
+Antworten getestet (Aufbau laut TCGdex-Quellcode; Feldnamen der Cardmarket-Dateien laut github.com/mtgban/go-cardmarket).
+Ob die Produktliste automatisch lädt direkt, zeigt sich erst online.
+Auch ein echtes iPhone stand nicht zur Verfügung (Test: Chromium in iPhone-Größe).
+
+## Für Entwickler
+Node.js 20.19+ oder 22+.
+```bash
+npm install
+npm run dev     # lokal
+npm test        # Tests
+npm run build   # erzeugt dist/
+```
+Aufbau: `src/lib` (Berechnung, Speicher, Backup, Preisanbieter), `src/ui` (Oberfläche).
+Neue Preisquelle: `PriceProvider` in `src/lib/prices.ts` implementieren.
