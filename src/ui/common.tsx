@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronLeft } from 'lucide-react';
 import type { Position } from '../lib/calc';
 import { euro, percent, signedEuro } from '../lib/format';
@@ -60,6 +60,21 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
   );
 }
 
+/** Große Überschrift; ist sie weggescrollt, zeigt eine schmale Leiste den Namen des Tabs. */
 export function Head({ eyebrow, title, action }: { eyebrow: string; title: string; action?: ReactNode }) {
-  return <div className="hello"><div><p className="eyebrow">{eyebrow}</p><h1>{title}</h1></div>{action}</div>;
+  const big = useRef<HTMLHeadingElement>(null);
+  const bar = useRef<HTMLDivElement>(null);
+  const [small, setSmall] = useState(false);
+  useEffect(() => {
+    const check = () => setSmall(big.current!.getBoundingClientRect().bottom < bar.current!.offsetHeight);
+    check();
+    addEventListener('scroll', check, { passive: true });
+    return () => removeEventListener('scroll', check);
+  }, []);
+  return (
+    <>
+      <div ref={bar} className={small ? 'minibar show' : 'minibar'} aria-hidden><b>{title}</b></div>
+      <div className="hello"><div><p className="eyebrow">{eyebrow}</p><h1 ref={big}>{title}</h1></div>{action}</div>
+    </>
+  );
 }

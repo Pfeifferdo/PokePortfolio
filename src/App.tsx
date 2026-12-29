@@ -121,10 +121,8 @@ export default function App() {
   return (
     <div className="app">
       <div className="ambience" aria-hidden><i /><i /><b /></div>
-      <header>
-        <b>PokéPortfolio</b>
-        <span className={online ? 'badge' : 'badge off'}>{online ? 'Lokal gespeichert' : <><WifiOff size={12} /> Offline</>}</span>
-      </header>
+      <div className="statusbar" aria-hidden />
+      {!online && <p className="offline" role="status"><WifiOff size={12} /> Offline</p>}
       {tab === 'home' && <Home list={list} expenses={data.expenses} deko={dekoImages} onOpen={setOpenId} onAdd={() => go('add')} onAll={() => go('collection')} onBackup={() => go('settings')} onRefresh={manualRefresh} refreshing={refreshing} status={status} backupDue={backupDue} />}
       {tab === 'collection' && <Collection list={list} onOpen={setOpenId} filters={filters} setFilters={setFilters} />}
       {tab === 'add' && <Add data={data} setPairs={pairs} metric={metric} guide={guide} products={products} onProducts={setProducts} onExpense={async () => { await reload(); go('home'); }} onSaved={async (id) => { await reload(); go('collection'); setOpenId(id); }} />}
