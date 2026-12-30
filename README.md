@@ -11,6 +11,11 @@ In der App: Mehr → Kartenliste exportieren → `watchlist.json` im Repository 
 Die App trägt fehlende Tage beim Öffnen nach. Karten aus der Suche und Sealed-Produkte mit Cardmarket-Nummer (aus der öffentlichen Cardmarket-Preisdatei).
 Schaltet GitHub den Zeitplan wegen Inaktivität ab: Actions → Workflow → Enable.
 
+## Verlaufsdaten (Pokemarkt)
+Beim Veröffentlichen baut `scripts/build-history.py` aus dem privaten Repository `Pokemarkt` die Dateien unter `verlauf/`:
+TCGplayer (USD) für alle Karten, Cardmarket (EUR) nur für `data/watchlist.json` und `data/merkliste.json`.
+Nötig: Secret `POKEMARKT_TOKEN` (fine-grained Token, nur `Pokemarkt`, Contents: Read-only). Läuft es ab, neu eintragen.
+
 ## Neu in 1.3
 Packs-Bilanz, deutsche Sealed-Namen, eigener Cardmarket-Link, Fehler beim Preisfeld behoben, Nebel-Design, GitHub-Pages-Ausgabe.
 Die Produktliste wird direkt bei Cardmarket geladen; blockiert das, einmal per Datei importieren (die Netlify-Weiterleitung entfällt).

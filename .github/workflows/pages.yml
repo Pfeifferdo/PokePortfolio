@@ -14,6 +14,8 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    env:
+      HAT_TOKEN: ${{ secrets.POKEMARKT_TOKEN != '' }}
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
@@ -40,6 +42,22 @@ jobs:
           git pull --rebase
           git push
       - run: npm run build && cp data/preise.json dist/
+      # Verlaufsdaten aus dem privaten Repository Pokemarkt (nur Lesezugriff). Ohne Schlüssel wird übersprungen.
+      - name: Verlaufsdaten holen
+        id: markt
+        if: env.HAT_TOKEN == 'true'
+        continue-on-error: true
+        uses: actions/checkout@v7
+        with:
+          repository: Pfeifferdo/Pokemarkt
+          token: ${{ secrets.POKEMARKT_TOKEN }}
+          path: pokemarkt
+          persist-credentials: false
+      - name: Verlaufsdaten aufbereiten
+        id: verlauf
+        if: steps.markt.outcome == 'success'
+        continue-on-error: true
+        run: python3 scripts/build-history.py pokemarkt dist/verlauf || { rm -rf dist/verlauf; exit 1; }
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
@@ -48,4 +66,7 @@ jobs:
         uses: actions/deploy-pages@v5
       - name: Fehler beim Preisabruf melden
         if: steps.preise.outcome == 'failure'
+        run: exit 1
+      - name: Fehler bei den Verlaufsdaten melden
+        if: steps.markt.outcome == 'failure' || steps.verlauf.outcome == 'failure'
         run: exit 1
