@@ -11,6 +11,7 @@ import { draftOf, ItemFields, PurchaseFields, toPurchase, type PurchaseDraft } f
 import { Profit, Sheet, Thumb, Field } from './common';
 import { ValueChart } from './Charts';
 import { useOnce } from './useOnce';
+import { MarketHistory } from './MarketHistory';
 
 type Props = { p: Position; data: Data; setPairs: SetPair[]; onClose: () => void; onChanged: () => Promise<void>; onRefresh: () => Promise<void>; refreshing: boolean };
 
@@ -121,6 +122,8 @@ export default function Detail({ p, data, setPairs, onClose, onChanged, onRefres
       {error && <p className="error" role="alert">{error}</p>}
 
       {p.snapshots.length > 1 && <ValueChart valueLabel="Wert / Stück" data={p.snapshots.map((s) => ({ date: s.date, value: s.unitCents }))} />}
+
+      <MarketHistory item={item} />
 
       <section className="panel">
         {canAuto && raw && (
