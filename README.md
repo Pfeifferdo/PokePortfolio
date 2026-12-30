@@ -11,6 +11,12 @@ In der App: Mehr → Kartenliste exportieren → `watchlist.json` im Repository 
 Die App trägt fehlende Tage beim Öffnen nach. Karten aus der Suche und Sealed-Produkte mit Cardmarket-Nummer (aus der öffentlichen Cardmarket-Preisdatei).
 Schaltet GitHub den Zeitplan wegen Inaktivität ab: Actions → Workflow → Enable.
 
+## Neu in 1.6
+- Detailansicht: eine Grafik „Marktverlauf“ (US-Markt bis zum ersten Cardmarket-Tag, dann Cardmarket, dazu der eigene Wert).
+- Neuer Reiter **Analyse**: Suche (auch deutsche Pokémon-Namen), Filter, Signale mit Rückvergleich, Setvergleich,
+  Ziehchancen (`src/data/pullraten.ts`), Suchlinks und Merkliste. Die Merkliste ist nicht Teil der Sicherung.
+- Berechnung beim Veröffentlichen in `scripts/analyse.py`.
+
 ## Verlaufsdaten (Pokemarkt)
 Beim Veröffentlichen baut `scripts/build-history.py` aus dem privaten Repository `Pokemarkt` die Dateien unter `verlauf/`:
 TCGplayer (USD) für alle Karten, Cardmarket (EUR) nur für `data/watchlist.json` und `data/merkliste.json`.

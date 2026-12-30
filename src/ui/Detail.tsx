@@ -9,7 +9,6 @@ import { cardmarketUrl } from '../lib/links';
 import { germanName, type SetPair } from '../lib/german';
 import { draftOf, ItemFields, PurchaseFields, toPurchase, type PurchaseDraft } from './Forms';
 import { Profit, Sheet, Thumb, Field } from './common';
-import { ValueChart } from './Charts';
 import { useOnce } from './useOnce';
 import { MarketHistory } from './MarketHistory';
 
@@ -121,9 +120,7 @@ export default function Detail({ p, data, setPairs, onClose, onChanged, onRefres
       </p>
       {error && <p className="error" role="alert">{error}</p>}
 
-      {p.snapshots.length > 1 && <ValueChart valueLabel="Wert / Stück" data={p.snapshots.map((s) => ({ date: s.date, value: s.unitCents }))} />}
-
-      <MarketHistory item={item} />
+      <MarketHistory item={item} snapshots={data.snapshots.filter((s) => s.itemId === item.id)} />
 
       <section className="panel">
         {canAuto && raw && (

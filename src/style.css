@@ -33,7 +33,7 @@ small{font-size:12px;color:var(--muted)}
 .full{width:100%;margin-top:10px}
 .file-button{margin-top:10px;position:relative;cursor:pointer}.file-button input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
 .nav{position:fixed;bottom:0;left:0;right:0;max-width:680px;margin:auto;z-index:6;display:flex;justify-content:space-around;padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:#1a1130f7;border-top:1px solid var(--line)}
-.nav button{background:none;border:0;color:#8e8c9a;display:flex;flex-direction:column;align-items:center;gap:3px;min-width:68px;min-height:52px;justify-content:center}.nav button small{font-size:11px;color:inherit}.nav button.active{color:#d6adf7}.nav svg{width:21px}
+.nav button{background:none;border:0;color:#8e8c9a;display:flex;flex-direction:column;align-items:center;gap:3px;min-width:60px;min-height:52px;justify-content:center}.nav button small{font-size:11px;color:inherit}.nav button.active{color:#d6adf7}.nav svg{width:21px}
 .searchbox{min-height:48px;background:#1d1530;border:1px solid #3d2f5c;border-radius:12px;display:flex;align-items:center;padding:0 8px 0 12px;gap:8px;margin-bottom:10px}
 .searchbox svg{width:17px;flex-shrink:0;color:var(--muted)}.searchbox input{flex:1;background:none;border:0;outline:0;min-width:0;font-size:16px;padding:10px 0}
 .searchbox select{background:#32264d;border:0;border-radius:8px;padding:6px;font-size:13px}
@@ -95,3 +95,7 @@ h1{text-shadow:0 0 18px #a56bff99}.eyebrow{color:#d3a8ff}.eyebrow::before{conten
 .primary,.round{background:linear-gradient(135deg,#c99cff,#9a6be8);box-shadow:0 0 16px #9a6be866}
 .nav button.active svg{filter:drop-shadow(0 0 6px #c58cff)}
 .packs{display:grid;gap:6px}.packs div{display:flex;justify-content:space-between;gap:10px;font-size:13px}.packs .sum{border-top:1px solid var(--line);padding-top:8px;font-weight:700}
+
+.analyse-hero{display:grid;place-items:center;margin:4px 0}.analyse-hero img{max-height:220px;max-width:70%;border-radius:10px}
+.backtest{width:100%;border-collapse:collapse;font-size:13px}.backtest th,.backtest td{text-align:right;padding:4px 0;border-bottom:1px solid var(--line)}.backtest th:first-child,.backtest td:first-child{text-align:left}
+.chips{display:flex;gap:8px;overflow-x:auto;margin:0 calc(-1 * 4px) 8px;padding:2px 4px}.chips button{flex:0 0 auto;min-height:44px}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Archive, LayoutDashboard, Plus, Settings as Gear, WifiOff } from 'lucide-react';
+import { Analyse } from './ui/Analyse';
+import { Archive, LayoutDashboard, Plus, TrendingUp, Settings as Gear, WifiOff } from 'lucide-react';
 import { positions } from './lib/calc';
 import { getMeta, loadAll, setMeta, write } from './lib/db';
 import { cardmarketFileProvider, refreshPrices, reportText, tcgdexProvider } from './lib/prices';
@@ -15,7 +16,7 @@ import Add from './ui/Add';
 import Settings from './ui/Settings';
 import Detail from './ui/Detail';
 
-type Tab = 'home' | 'collection' | 'add' | 'settings';
+type Tab = 'home' | 'collection' | 'add' | 'analyse' | 'settings';
 const DAY = 86_400_000;
 
 export default function App() {
@@ -145,7 +146,7 @@ export default function App() {
   if (fatal) return <div className="app"><main><p className="error">{fatal}</p></main></div>;
   if (!data) return <div className="app"><main><p className="muted">Sammlung wird geladen…</p></main></div>;
 
-  const nav: [Tab, string, typeof Plus][] = [['home', 'Übersicht', LayoutDashboard], ['collection', 'Sammlung', Archive], ['add', 'Hinzufügen', Plus], ['settings', 'Mehr', Gear]];
+  const nav: [Tab, string, typeof Plus][] = [['home', 'Übersicht', LayoutDashboard], ['collection', 'Sammlung', Archive], ['add', 'Hinzufügen', Plus], ['analyse', 'Analyse', TrendingUp], ['settings', 'Mehr', Gear]];
   return (
     <div className="app">
       <div className="ambience" aria-hidden><i /><i /><b /></div>
@@ -154,6 +155,7 @@ export default function App() {
       {tab === 'home' && <Home list={list} expenses={data.expenses} deko={dekoImages} onOpen={setOpenId} onAdd={() => go('add')} onAll={() => go('collection')} onBackup={() => go('settings')} onRefresh={manualRefresh} refreshing={refreshing} status={status} backupDue={backupDue} />}
       {tab === 'collection' && <Collection list={list} onOpen={setOpenId} filters={filters} setFilters={setFilters} />}
       {tab === 'add' && <Add data={data} setPairs={pairs} metric={metric} guide={guide} products={products} onProducts={setProducts} onSealed={() => sealed(metric, true)} onExpense={async () => { await reload(); go('home'); }} onSaved={async (id) => { await reload(); go('collection'); setOpenId(id); sealed(metric); }} />}
+      {tab === 'analyse' && <Analyse />}
       {tab === 'settings' && <Settings data={data} list={list} metric={metric} guide={guide} products={products} lastBackup={lastBackup}
         onMetric={(m) => { setMetric(m); setMeta('metric', m); }} onGuide={setGuide} onProducts={setProducts}
         daily={daily} deko={deko} onDeko={(d) => { setDeko(d); setMeta('deko', d); }}

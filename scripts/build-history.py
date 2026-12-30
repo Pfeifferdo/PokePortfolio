@@ -4,10 +4,36 @@
 der Produkte aus data/watchlist.json und data/merkliste.json. Nie die ganze Cardmarket-Datei.
 Aufruf: python3 scripts/build-history.py <pokemarkt-ordner> <ziel> [data-ordner]
 """
-import csv, gzip, json, sys
+import csv, gzip, io, json, sys, urllib.request, zipfile
+from bisect import bisect_right
 from pathlib import Path
 
+from analyse import analyse
+
 CM_FIELDS = ["trend", "avg7", "avg30", "low"]
+ECB = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist.zip"
+
+
+def usd_rates():
+    """EZB-Referenzkurse: Datum -> US-Dollar je Euro. Ohne Kurse zeigt die App keine US-Linie."""
+    try:
+        with urllib.request.urlopen(ECB, timeout=60) as r:
+            z = zipfile.ZipFile(io.BytesIO(r.read()))
+        text = z.read(z.namelist()[0]).decode()
+        return {row["Date"]: float(row["USD"]) for row in csv.DictReader(io.StringIO(text)) if row["USD"] not in ("", "N/A")}
+    except Exception as e:
+        print(f"::warning::Wechselkurse nicht geladen: {e}")
+        return {}
+
+
+def eur_per_usd(dates, rates):
+    """Je Stand der letzte Kurs bis zu diesem Tag (Wochenenden haben keinen)."""
+    known = sorted(rates)
+    out = []
+    for d in dates:
+        i = bisect_right(known, d)
+        out.append(round(1 / rates[known[i - 1]], 6) if i else None)
+    return out
 
 
 def rows(path):
@@ -66,7 +92,9 @@ def tcgplayer(src, out):
         info = next(catalog[k] for k in ((c, next(iter(products))) for c in ("3", "85")) if k in catalog)
         sets.append([int(gid), int(info["categoryId"]), info["groupName"], info["publishedOn"]])
         dump(out / f"tcg/{gid}.json", products)
-    dump(out / "tcg/index.json", {"dates": dates, "sets": sets})
+    eur = eur_per_usd(dates, usd_rates())
+    dump(out / "tcg/index.json", {"dates": dates, "eur": eur, "sets": sets})
+    dump(out / "analyse.json", {**analyse(catalog, groups, dates), "eur": eur[-1]})
     dump(out / "tcg/search.json", search)
     return len(sets), len(search), len(dates)
 
