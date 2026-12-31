@@ -1,22 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 import { Camera, RotateCcw } from 'lucide-react';
-import { CHECKS, H, W, centering, estimate, guessBorders, rectify, type Area, type Borders, type Point } from '../lib/grading';
+import { H, W, centering, guessBorders, rectify, type Borders, type Point } from '../lib/grading';
+import { DEFECTS, REGIONS, SCALE, SIDE, findSpots, report, type Mark, type Rect, type SideKey, type Spot } from '../lib/inspect';
+import { saveFile } from '../lib/files';
 import { euro, parseEuro } from '../lib/format';
 
-type Side = { url: string; image: ImageData; corners: Point[]; flat?: string; borders?: Borders; cardWidth?: number };
-const DETAILS = [
-  ['tl', 'Ecke oben links'], ['tr', 'Ecke oben rechts'], ['bl', 'Ecke unten links'], ['br', 'Ecke unten rechts'],
-  ['back', 'Kanten der Rückseite, nah'], ['light', 'Oberfläche im schrägen Licht'],
-] as const;
-type State = { front?: Side; back?: Side; photos: Record<string, string>; answers: Partial<Record<Area, number>>; raw: string; graded: string; service: 'aog' | 'psa'; fee: string; shipping: string };
+type Crop = { url: string; spots: number };
+type Side = { url: string; image: ImageData; corners: Point[]; flat?: string; borders?: Borders; cardWidth?: number; crops?: Record<string, Crop[]> };
+type State = { front?: Side; back?: Side; photos: string[]; marks: Record<string, Mark>; defects: Record<string, boolean>; surfaceDone: boolean; raw: string; graded: string; service: 'aog' | 'psa'; fee: string; shipping: string };
 const FEES = { aog: '23,90', psa: '40,00' };
-const START: State = { photos: {}, answers: {}, raw: '', graded: '', service: 'aog', fee: FEES.aog, shipping: '7,00' };
+const START: State = { photos: [], marks: {}, defects: {}, surfaceDone: false, raw: '', graded: '', service: 'aog', fee: FEES.aog, shipping: '7,00' };
 // Fotos bleiben nur im Speicher (auch beim Reiterwechsel), nichts wird gesichert oder hochgeladen.
 let remembered: State = START;
 
 async function read(file: File): Promise<Side> {
   const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
-  const scale = Math.min(1, 2400 / Math.max(bitmap.width, bitmap.height));
+  const scale = Math.min(1, 3200 / Math.max(bitmap.width, bitmap.height));
   const c = document.createElement('canvas');
   c.width = Math.round(bitmap.width * scale); c.height = Math.round(bitmap.height * scale);
   const ctx = c.getContext('2d', { willReadFrequently: true })!;
@@ -64,7 +63,27 @@ function Corners({ side, onChange }: { side: Side; onChange: (c: Point[]) => voi
   );
 }
 
-function Step({ title, side, onSide }: { title: string; side?: Side; onSide: (s?: Side) => void }) {
+/** Schneidet alle Ecken und Kanten in doppelter Auflösung aus; auf der Rückseite werden helle Stellen eingekreist. */
+function makeCrops(image: ImageData, corners: Point[], back: boolean): Record<string, Crop[]> {
+  const bw = W * SCALE, bh = H * SCALE;
+  const px = rectify(image, corners, SCALE);
+  const big = document.createElement('canvas'); big.width = bw; big.height = bh;
+  big.getContext('2d')!.putImageData(new ImageData(px as Uint8ClampedArray<ArrayBuffer>, bw, bh), 0, 0);
+  const cut = (r: Rect, spots: Spot[]) => {
+    // Senkrechte Streifen werden quer gelegt, damit sie groß auf den Bildschirm passen.
+    const turn = r.h > r.w * 2;
+    const c = document.createElement('canvas'); c.width = turn ? r.h : r.w; c.height = turn ? r.w : r.h;
+    const ctx = c.getContext('2d')!;
+    if (turn) { ctx.translate(r.h, 0); ctx.rotate(Math.PI / 2); }
+    ctx.drawImage(big, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
+    ctx.strokeStyle = '#ff3b6b'; ctx.lineWidth = 2;
+    for (const s of spots) { ctx.beginPath(); ctx.arc(s.x - r.x, s.y - r.y, s.r, 0, Math.PI * 2); ctx.stroke(); }
+    return { url: c.toDataURL('image/jpeg', 0.92), spots: spots.length };
+  };
+  return Object.fromEntries(REGIONS.map((g) => [g.id, g.rects.map((r) => cut(r, back ? findSpots(px, r) : []))]));
+}
+
+function Step({ title, side, onSide, back }: { title: string; side?: Side; onSide: (s?: Side) => void; back?: boolean }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -79,7 +98,7 @@ function Step({ title, side, onSide }: { title: string; side?: Side; onSide: (s?
     const out = document.createElement('canvas'); out.width = W; out.height = H;
     const px = rectify(side!.image, c);
     out.getContext('2d')!.putImageData(new ImageData(px as Uint8ClampedArray<ArrayBuffer>, W, H), 0, 0);
-    onSide({ ...side!, flat: out.toDataURL('image/png'), borders: guessBorders(px), cardWidth });
+    onSide({ ...side!, flat: out.toDataURL('image/png'), borders: guessBorders(px), cardWidth, crops: makeCrops(side!.image, c, !!back) });
   };
   const b = side?.borders;
   useEffect(() => {
@@ -132,63 +151,122 @@ function Step({ title, side, onSide }: { title: string; side?: Side; onSide: (s?
   );
 }
 
+/** Sammelbild für eine zweite Meinung: beide Seiten, markierte Ausschnitte und die Fehlerliste. */
+async function collage(front: Side, back: Side, keys: string[], lines: string[]) {
+  const load = (src: string) => new Promise<HTMLImageElement>((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
+  const crops = keys.map((k) => { const [s, id] = k.split('-'); return { label: k, urls: (s === 'front' ? front : back).crops![id].map((c) => c.url) }; });
+  const c = document.createElement('canvas');
+  c.width = 1280; c.height = 900 + lines.length * 34 + crops.length * 270 + 40;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#111'; ctx.fillRect(0, 0, c.width, c.height);
+  ctx.drawImage(await load(front.flat!), 5, 5); ctx.drawImage(await load(back.flat!), 645, 5);
+  ctx.fillStyle = '#fff'; ctx.font = '26px sans-serif';
+  lines.forEach((l, n) => ctx.fillText(l, 16, 930 + n * 34));
+  let y = 900 + lines.length * 34 + 40;
+  for (const crop of crops) {
+    let x = 10;
+    for (const url of crop.urls) { const img = await load(url); const k = Math.min(1, 620 / img.width, 240 / img.height); ctx.drawImage(img, x, y, img.width * k, img.height * k); x += 635; }
+    y += 270;
+  }
+  const blob = await new Promise<Blob>((ok) => c.toBlob((b) => ok(b!), 'image/jpeg', 0.9));
+  await saveFile(new File([blob], 'grading-pruefung.jpg', { type: 'image/jpeg' }));
+}
+
+function Inspect({ name, side, marks, onMark }: { name: SideKey; side: Side; marks: Record<string, Mark>; onMark: (m: Record<string, Mark>) => void }) {
+  const rest = REGIONS.filter((r) => !marks[`${name}-${r.id}`] && side.crops![r.id].every((c) => !c.spots));
+  return (
+    <>
+      <h2>{SIDE[name]}</h2>
+      {REGIONS.map((r) => {
+        const key = `${name}-${r.id}`, crops = side.crops![r.id], spots = crops.reduce((n, c) => n + c.spots, 0);
+        return (
+          <div className="region" key={key}>
+            <p><b>{r.label}</b>{spots > 0 && <span className="negative"> · {spots} helle Stelle{spots > 1 ? 'n' : ''} markiert</span>}</p>
+            <div className={r.kind === 'corners' ? 'crop corner' : 'crop'}>{crops.map((c, n) => <img key={n} src={c.url} alt={`${r.label} vergrößert`} />)}</div>
+            <div className="marks">{([['ok', 'Sauber'], ['small', 'Kleine Macke'], ['big', 'Deutlich']] as const).map(([m, label]) =>
+              <button key={m} className={marks[key] === m ? 'primary' : 'secondary'} aria-pressed={marks[key] === m} onClick={() => onMark({ ...marks, [key]: m })}>{label}</button>)}</div>
+          </div>
+        );
+      })}
+      {rest.length > 0 && <button className="secondary full" onClick={() => onMark({ ...marks, ...Object.fromEntries(rest.map((r) => [`${name}-${r.id}`, 'ok' as Mark])) })}>Angesehen: die übrigen {rest.length} ohne Markierung sind sauber</button>}
+    </>
+  );
+}
+
 export function Grading() {
   const [s, setState] = useState<State>(remembered);
-  const [zoom, setZoom] = useState('');
+  const [contrast, setContrast] = useState(false);
+  const [shareError, setShareError] = useState('');
   const set = (patch: Partial<State>) => setState((old) => (remembered = { ...old, ...patch }));
-  const { front, back, answers } = s;
+  const { front, back } = s;
   const measured = !!front?.borders && !!back?.borders;
-  const answered = answers.corners && answers.edges && answers.surface;
-  const missing = DETAILS.filter(([k]) => !s.photos[k]);
-  const result = measured && answered ? estimate(centering(front!.borders!).worst, centering(back!.borders!).worst, answers as Record<Area, number>) : null;
-  // Vorsichtig gerechnet: mit dem unteren Ende der Spanne.
-  const gradedLabel = s.service === 'psa' ? `Verkaufspreis als PSA ${result ? result.low : '(Note folgt oben)'} (€)` : 'Verkaufspreis als AOG-Slab (€)';
+  const result = report({ front: front?.borders && centering(front.borders), back: back?.borders && centering(back.borders), marks: s.marks, defects: s.defects, surfaceDone: s.surfaceDone });
+  const done = !result.open.length;
+  const lightMissing = Math.max(0, 2 - s.photos.length);
+  const low = result.borderline || lightMissing ? Math.max(1, result.grade - 1) : result.grade;
   const money = (t: string) => parseEuro(t) || 0;
+  const gradedLabel = s.service === 'psa' ? `Verkaufspreis als PSA ${done ? low : '(Note folgt oben)'} (€)` : 'Verkaufspreis als AOG-Slab (€)';
   const gain = money(s.graded) - money(s.raw) - money(s.fee) - money(s.shipping);
-  const corner = (flat: string, i: number) => ({ backgroundImage: `url(${flat})`, backgroundSize: '600% auto', backgroundPosition: `${i % 2 ? 100 : 0}% ${i > 1 ? 100 : 0}%` });
+  // Neues Foto: alte Bewertungen dieser Seite verwerfen.
+  const setSide = (name: SideKey, side?: Side) => {
+    const fresh = side?.crops !== remembered[name]?.crops;
+    const keep = <T,>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).filter(([k]) => !k.startsWith(name))) as Record<string, T>;
+    set({ [name]: side, ...(fresh ? { marks: keep(remembered.marks), defects: keep(remembered.defects), surfaceDone: false } : {}) });
+  };
 
   return (
     <>
       <p className="muted">Vorab-Einschätzung zum Aussortieren. Die Note vergibt allein der Anbieter. Fotos bleiben auf dem iPhone und werden nicht gespeichert.</p>
-      <Step title="1. Vorderseite" side={front} onSide={(x) => set({ front: x })} />
-      <Step title="2. Rückseite" side={back} onSide={(x) => set({ back: x })} />
+      <Step title="1. Vorderseite" side={front} onSide={(x) => setSide('front', x)} />
+      <Step title="2. Rückseite" side={back} back onSide={(x) => setSide('back', x)} />
 
       <section className="panel">
-        <h2>3. Detailfotos</h2>
-        {measured && <>{([['Vorn', front!.flat!], ['Hinten', back!.flat!]] as const).map(([label, flat]) => <div key={label}><small>{label}</small><div className="corner-crops">{[0, 1, 2, 3].map((i) => <div key={i} style={corner(flat, i)} />)}</div></div>)}</>}
-        <p className="muted">Für ein gutes Ergebnis bitte Nahaufnahmen (etwa 5 cm Abstand, ggf. 2×-Zoom):</p>
-        {DETAILS.map(([k, label]) => s.photos[k]
-          ? <div className="detail-photo" key={k}><button onClick={() => setZoom(zoom === k ? '' : k)}><img src={s.photos[k]} alt={label} className={zoom === k ? 'big' : ''} /></button><span>{label} ✓</span></div>
-          : <FileButton key={k} label={label} onFile={(f) => set({ photos: { ...remembered.photos, [k]: URL.createObjectURL(f) } })} />)}
-        {missing.length > 0 && <p className="notice">Noch {missing.length} Detailfoto(s) offen. Ohne sie ist die Einschätzung weniger verlässlich.</p>}
-      </section>
-
-      <section className="panel">
-        <h2>4. Zustand prüfen</h2>
-        {(Object.keys(CHECKS) as Area[]).map((a) => (
-          <fieldset key={a}>
-            <legend>{CHECKS[a].label}</legend>
-            <p className="muted">{CHECKS[a].hint}</p>
-            {CHECKS[a].options.map(([cap, text]) => <button key={cap} className={answers[a] === cap ? 'primary full' : 'secondary full'} aria-pressed={answers[a] === cap} onClick={() => set({ answers: { ...answers, [a]: cap } })}>{text}</button>)}
-          </fieldset>
-        ))}
-      </section>
-
-      <section className="panel">
-        <h2>5. Einschätzung</h2>
-        {!result ? <p className="muted">Es fehlt noch: {[!front?.borders && 'Vorderseite messen', !back?.borders && 'Rückseite messen', !answered && 'Zustand beantworten'].filter(Boolean).join(', ')}.</p> : <>
-          <p className="grade">PSA etwa <b>{result.grade === result.low ? result.grade : `${result.low}–${result.grade}`}</b></p>
-          <p>{result.limiting.length ? `Begrenzt durch: ${result.limiting.join(', ')}.` : 'Nichts Auffälliges gefunden.'}</p>
-          <div className="detail-grid">{Object.entries(result.caps).map(([k, v]) => <div key={k}><small>{k} bis</small><b>{v}</b></div>)}</div>
-          {result.border && <p className="notice">Die Zentrierung liegt an einer Grenze. Miss noch einmal mit einem zweiten Foto.</p>}
-          {missing.length > 0 && <p className="notice">Ohne alle Detailfotos: eher am unteren Ende rechnen.</p>}
-          <p className="muted"><b>AOG:</b> {result.grade === 10 ? 'Gute Chancen auf den oberen Bereich (ab 95 von 100).' : result.grade === 9 ? 'Der Bereich ab 95 ist unsicher.' : 'Eine Note ab 95 ist unwahrscheinlich.'} AOG gewichtet Oberfläche 32 %, Kanten und Ecken je 25 %, Zentrierung 18 % und veröffentlicht keine Zentrierungsgrenzen.</p>
+        <h2>3. Ecken und Kanten</h2>
+        {!measured ? <p className="muted">Erscheint, sobald beide Seiten gemessen sind.</p> : <>
+          <p className="muted">Jeden Ausschnitt ansehen. Kreise auf der Rückseite sind nur Verdachtsstellen (auch Glanz oder Staub). Auf der Vorderseite wird nichts automatisch markiert.</p>
+          <Inspect name="back" side={back!} marks={s.marks} onMark={(marks) => set({ marks })} />
+          <Inspect name="front" side={front!} marks={s.marks} onMark={(marks) => set({ marks })} />
         </>}
       </section>
 
       <section className="panel">
+        <h2>4. Oberfläche</h2>
+        <p className="muted">Karte unter einer Lampe kippen und mindestens zwei Fotos mit schrägem Licht aus verschiedenen Richtungen machen.</p>
+        {s.photos.map((url, n) => <img key={url} src={url} alt={`Streiflicht ${n + 1}`} className={contrast ? 'light boost' : 'light'} />)}
+        {s.photos.length > 0 && <button className="secondary full" aria-pressed={contrast} onClick={() => setContrast(!contrast)}>{contrast ? 'Normal anzeigen' : 'Kontrast verstärken'}</button>}
+        <FileButton label={`Streiflichtfoto ${s.photos.length + 1}`} onFile={(f) => set({ photos: [...remembered.photos, URL.createObjectURL(f)] })} />
+        {(['front', 'back'] as const).map((side) => <fieldset key={side}><legend>{SIDE[side]}: Gefunden?</legend>
+          {DEFECTS.map(([id, text]) => <label className="check" key={id}><input type="checkbox" checked={!!s.defects[`${side}-${id}`]} onChange={(e) => set({ defects: { ...s.defects, [`${side}-${id}`]: e.target.checked } })} /> {text}</label>)}
+        </fieldset>)}
+        <label className="check"><input type="checkbox" checked={s.surfaceDone} onChange={(e) => set({ surfaceDone: e.target.checked })} /> <b>Beide Seiten im schrägen Licht geprüft, alles Gefundene ist angehakt</b></label>
+      </section>
+
+      <section className="panel">
+        <h2>5. Ergebnis</h2>
+        {!done ? <p className="muted">Es fehlt noch: {result.open.join(', ')}.</p> : <p className="grade">{result.candidate && !result.borderline && !lightMissing ? <>Möglicher <b>10er</b></> : result.grade === 10 ? <>10 <b>unsicher</b></> : <>Eher <b>keine 10</b></>}</p>}
+        {done && <p className="grade">PSA etwa {low === result.grade ? (result.grade === 10 ? '10' : `${Math.max(1, result.grade - 1)}–${result.grade}`) : `${low}–${result.grade}`}</p>}
+        {result.findings.length > 0 && <><h2>Gefundene Fehler ({result.findings.length})</h2>
+          <ul className="findings">{result.findings.map((f) => {
+            const [side, id] = f.key?.split('-') ?? [];
+            const crops = f.key ? (side === 'front' ? front : back)?.crops?.[id] : undefined;
+            return <li key={f.text}>{f.text} <small>(höchstens {f.cap})</small>{crops && <div className={crops.length === 1 ? 'crop corner' : 'crop'}>{crops.map((c, n) => <img key={n} src={c.url} alt="" />)}</div>}</li>;
+          })}</ul></>}
+        {done && !result.findings.length && <p>Keine Fehler gefunden.</p>}
+        {result.borderline && <p className="notice">Die Zentrierung vorn liegt an der Grenze (55/45). Miss noch einmal mit einem zweiten Foto.</p>}
+        {done && lightMissing > 0 && <p className="notice">Ohne zwei Streiflichtfotos ist die Oberfläche nicht sicher geprüft.</p>}
+        {done && <p className="muted">Haarfeine Kratzer und flache Dellen können trotzdem unentdeckt bleiben. AOG gewichtet anders und veröffentlicht keine Zentrierungsgrenzen.</p>}
+        {measured && <button className="secondary full" onClick={async () => {
+          setShareError('');
+          const keys = result.findings.flatMap((f) => (f.key ? [f.key] : []));
+          try { await collage(front!, back!, keys, [done ? `Einschätzung der App: bis ${result.grade}` : 'Noch nicht vollständig geprüft', ...result.findings.map((f) => f.text)]); }
+          catch (e) { if ((e as Error).name !== 'AbortError') setShareError('Das Bild konnte nicht erstellt werden.'); }
+        }}>Prüfbild für zweite Meinung speichern</button>}
+        {shareError && <p className="error">{shareError}</p>}
+      </section>
+
+      <section className="panel">
         <h2>6. Lohnt es sich?</h2>
-        <p className="muted">Grading kostet Geld und lohnt nur, wenn die gegradete Karte deutlich mehr bringt. Trag ein, wofür die Karte ohne und mit Note verkauft wird – diese Preise kennt die App nicht, schau bei verkauften Angeboten nach. Gebühr und Versand sind Richtwerte.{s.service === 'psa' && result && result.low !== result.grade && ` Gerechnet wird vorsichtig mit PSA ${result.low}.`}</p>
+        <p className="muted">Grading kostet Geld und lohnt nur, wenn die gegradete Karte deutlich mehr bringt. Trag ein, wofür die Karte ohne und mit Note verkauft wird – diese Preise kennt die App nicht, schau bei verkauften Angeboten nach. Gebühr und Versand sind Richtwerte.{s.service === 'psa' && done && low !== result.grade && ` Gerechnet wird vorsichtig mit PSA ${low}.`}</p>
         <div className="segmented">{(['aog', 'psa'] as const).map((v) => <button key={v} className={s.service === v ? 'active' : ''} aria-pressed={s.service === v} onClick={() => set({ service: v, fee: FEES[v] })}>{v.toUpperCase()}</button>)}</div>
         <div className="offer-inputs">
           {([['raw', 'Wert ungegradet (€)'], ['graded', gradedLabel], ['fee', 'Grading-Gebühr (€)'], ['shipping', 'Versand hin und zurück (€)']] as const).map(([k, label]) =>
@@ -198,7 +276,7 @@ export function Grading() {
         <p className="muted">{s.service === 'aog'
           ? 'AOG Standard ab 23,90 € bis 100 € Kartenwert (höher: 26,90 € bis 250 €, 36,90 € bis 500 €), Rückversand 6,99 €; Hinversand kommt dazu.'
           : 'PSA: 40 € ist nur ein Platzhalter nach dem US-Preis (Value 39,99 $). Europa-Preis, Versand, Zoll und Mitgliedschaft vor dem Einschicken auf psacard.com prüfen.'}</p>
-        <a className="secondary full" target="_blank" rel="noreferrer" href={`https://www.ebay.de/sch/i.html?LH_Sold=1&LH_Complete=1&_nkw=${encodeURIComponent(`pokemon ${s.service === 'aog' ? 'AOG' : 'PSA'} ${s.service === 'psa' ? result?.low ?? '' : ''}`)}`}>Verkaufte gegradete Karten auf eBay (Kartenname ergänzen)</a>
+        <a className="secondary full" target="_blank" rel="noreferrer" href={`https://www.ebay.de/sch/i.html?LH_Sold=1&LH_Complete=1&_nkw=${encodeURIComponent(`pokemon ${s.service === 'aog' ? 'AOG' : 'PSA'} ${s.service === 'psa' && done ? low : ''}`)}`}>Verkaufte gegradete Karten auf eBay (Kartenname ergänzen)</a>
       </section>
       <button className="secondary full" onClick={() => { if (confirm('Fotos und Angaben verwerfen?')) { remembered = START; setState(START); window.scrollTo(0, 0); } }}>Nächste Karte</button>
     </>

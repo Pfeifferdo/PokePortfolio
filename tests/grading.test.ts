@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { centering, centeringCap, estimate, guessBorders, homography, rectify, H, W } from '../src/lib/grading';
+import { centering, centeringCap, guessBorders, homography, rectify, H, W } from '../src/lib/grading';
 
 describe('Grading', () => {
   it('bildet die Zielecken genau auf die Fotoecken ab, auch schief', () => {
@@ -21,6 +21,5 @@ describe('Grading', () => {
   it('deckelt nach dem schwächsten Kriterium', () => {
     expect(centering({ left: 30, right: 25, top: 40, bottom: 40 })).toEqual({ lr: 55, tb: 50, worst: 55 });
     expect([centeringCap(55, 75), centeringCap(58, 75), centeringCap(50, 80), centeringCap(72, 50)]).toEqual([10, 9, 9, 6]);
-    expect(estimate(52, 60, { corners: 10, edges: 8, surface: 9 })).toMatchObject({ grade: 8, low: 7, limiting: ['Kanten'] });
   });
 });

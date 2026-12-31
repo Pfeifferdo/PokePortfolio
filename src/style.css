@@ -113,3 +113,8 @@ canvas.flat{width:100%;border-radius:8px}
 .corner-crops{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:4px 0 10px}.corner-crops div{aspect-ratio:1;border-radius:8px;background-repeat:no-repeat}
 .detail-photo{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:8px 0}.detail-photo button{background:none;border:0;padding:0}.detail-photo img{width:64px;height:64px;object-fit:cover;border-radius:8px}.detail-photo button:has(.big){flex-basis:100%}.detail-photo img.big{width:100%;height:auto}
 fieldset{border:0;padding:0;margin:0 0 12px}fieldset legend{font-weight:700}fieldset button{margin-bottom:6px}.grade{font-size:22px;text-align:center}.grade b{font-size:34px}
+.region{margin:0 0 16px}.region p{margin:0 0 4px}.crop{display:grid;gap:4px}.crop img{width:100%;display:block;border-radius:6px}.crop.corner img{max-width:240px;margin:0 auto}
+.marks{display:grid;grid-template-columns:1fr 1.3fr 1fr;gap:6px;margin-top:6px}.marks button{min-height:44px;font-size:13px;padding:0 4px}
+.check{display:flex;align-items:center;gap:10px;min-height:44px}.check input{width:22px;height:22px;flex:0 0 auto}
+img.light{width:100%;border-radius:8px;margin-bottom:8px}img.light.boost{filter:grayscale(1) contrast(2.2)}
+.findings{padding-left:18px}.findings li{margin-bottom:10px}

@@ -8,6 +8,7 @@ import { apply, loadAll, removeRow, setMeta, write } from '../lib/db';
 import { mergeBackup, undoOpen } from '../lib/inventory';
 import { useOnce } from './useOnce';
 import { shrink } from './Forms';
+import { saveFile } from '../lib/files';
 import { cardmarketFileProvider, refreshPrices, reportText } from '../lib/prices';
 import { missingInHistory, watchlist, type PriceHistory } from '../lib/sync';
 import { dateDe, euro, today } from '../lib/format';
@@ -22,22 +23,7 @@ type Props = {
   onBackedUp: () => void; onChanged: () => Promise<void>;
 };
 
-/** iPhone: Teilen-Menü ("In Dateien sichern"), sonst normaler Download. */
-async function saveFile(name: string, content: string, type: string): Promise<boolean> {
-  const file = new File([content], name, { type });
-  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
-    try { await navigator.share({ files: [file] }); return true; }
-    catch (e) { if ((e as Error).name === 'AbortError') return false; }
-  }
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(file);
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-  return true;
-}
+const saveText = (name: string, content: string, type: string) => saveFile(new File([content], name, { type }));
 
 export default function Settings({ data, list, metric, guide, products, lastBackup, onMetric, onGuide, onProducts, daily, deko, onDeko, onBackedUp, onChanged }: Props) {
   const [history, setHistory] = useState(false);
@@ -136,7 +122,7 @@ export default function Settings({ data, list, metric, guide, products, lastBack
               <button className="icon-button" aria-label={e.kind === 'opened' ? 'Rückgängig' : 'Ausgabe löschen'} onClick={() => undo(e)}>{e.kind === 'opened' ? <Undo2 size={16} /> : <Trash2 size={16} />}</button>
             </div>
           ))}
-          {expenses.length > 0 && <button className="secondary full" onClick={() => saveFile(`ausgaben-${today()}.csv`, expensesCsv(expenses), 'text/csv')}><Download size={17} /> Als CSV exportieren</button>}
+          {expenses.length > 0 && <button className="secondary full" onClick={() => saveText(`ausgaben-${today()}.csv`, expensesCsv(expenses), 'text/csv')}><Download size={17} /> Als CSV exportieren</button>}
         </Sheet>
       )}
 
@@ -164,7 +150,7 @@ export default function Settings({ data, list, metric, guide, products, lastBack
         <h2>Datensicherung</h2>
         <p className="muted">Deine Sammlung liegt nur auf diesem Gerät. Wird die App oder der Browserspeicher gelöscht, ist sie weg – auch iOS kann Speicher entfernen. Sichere regelmäßig, am besten nach iCloud Drive („In Dateien sichern“).</p>
         <button className="primary full" onClick={async () => {
-          if (await saveFile(`pokeportfolio-backup-${today()}.json`, JSON.stringify(makeBackup(data, deko, wishes)), 'application/json')) onBackedUp();
+          if (await saveText(`pokeportfolio-backup-${today()}.json`, JSON.stringify(makeBackup(data, deko, wishes)), 'application/json')) onBackedUp();
         }}><Download size={17} /> Backup exportieren (JSON)</button>
         <p className="muted">{lastBackup ? `Letztes Backup: ${dateDe(lastBackup)}` : 'Noch kein Backup erstellt.'}</p>
         {picker('Backup hinzufügen', '.json,application/json', (f) => restore(f[0], false))}
@@ -174,8 +160,8 @@ export default function Settings({ data, list, metric, guide, products, lastBack
 
       <section className="panel">
         <h2>Tabellen exportieren</h2>
-        <button className="secondary full" onClick={() => saveFile(`sammlung-${today()}.csv`, collectionCsv(list), 'text/csv')}><Download size={17} /> Sammlung (CSV)</button>
-        <button className="secondary full" onClick={() => saveFile(`kaeufe-${today()}.csv`, purchasesCsv(list), 'text/csv')}><Download size={17} /> Käufe (CSV)</button>
+        <button className="secondary full" onClick={() => saveText(`sammlung-${today()}.csv`, collectionCsv(list), 'text/csv')}><Download size={17} /> Sammlung (CSV)</button>
+        <button className="secondary full" onClick={() => saveText(`kaeufe-${today()}.csv`, purchasesCsv(list), 'text/csv')}><Download size={17} /> Käufe (CSV)</button>
       </section>
 
       <section className="panel">
@@ -191,7 +177,7 @@ export default function Settings({ data, list, metric, guide, products, lastBack
         <p className="muted">GitHub holt einmal am Tag die Preise der Karten und Sealed-Produkte aus deiner Kartenliste. Beim Öffnen trägt die App die fehlenden Tage nach.</p>
         <p className="muted">{daily?.updated ? `Zuletzt gesammelt am ${dateDe(daily.updated.slice(0, 10))}` : 'Noch keine gesammelten Preise'}{daily && cards.length > 0 && ` · ${cards.length - missing} von ${cards.length} Positionen dabei`}</p>
         {missing > 0 && <p className="error">{missing === 1 ? '1 Position fehlt' : `${missing} Positionen fehlen`} noch. Kartenliste neu exportieren und auf GitHub im Ordner „data“ hochladen.</p>}
-        <button className="secondary full" disabled={!cards.length} onClick={() => saveFile('watchlist.json', JSON.stringify(cards, null, 1), 'application/json')}><Download size={17} /> Kartenliste exportieren</button>
+        <button className="secondary full" disabled={!cards.length} onClick={() => saveText('watchlist.json', JSON.stringify(cards, null, 1), 'application/json')}><Download size={17} /> Kartenliste exportieren</button>
         <p className="muted">Die Liste ist auf GitHub öffentlich. Sie enthält nur Kennungen, Sprache und Variante, keine Preise, Mengen oder Käufe.</p>
       </section>
 
@@ -206,7 +192,7 @@ export default function Settings({ data, list, metric, guide, products, lastBack
       <section className="panel">
         <h2>Auf dem iPhone installieren</h2>
         <p className="muted">In Safari öffnen → Teilen → „Zum Home-Bildschirm“. Wichtig: Die installierte App hat einen eigenen Speicher. Also zuerst installieren, dann Karten eintragen.</p>
-        <p className="muted">PokéPortfolio 1.9.1 · Keine Registrierung · Keine Cloud · Kartendaten: TCGdex, US-Preise: TCGplayer via TCGCSV. Inoffizielle private App, nicht mit Nintendo, The Pokémon Company oder Cardmarket verbunden.</p>
+        <p className="muted">PokéPortfolio 1.10 · Keine Registrierung · Keine Cloud · Kartendaten: TCGdex, US-Preise: TCGplayer via TCGCSV. Inoffizielle private App, nicht mit Nintendo, The Pokémon Company oder Cardmarket verbunden.</p>
       </section>
     </main>
   );

@@ -34,15 +34,16 @@ export function homography(corners: Point[], w = W, h = H): (u: number, v: numbe
   return (u, v) => { const d = c6 * u + c7 * v + 1; return { x: (c0 * u + c1 * v + c2) / d, y: (c3 * u + c4 * v + c5) / d }; };
 }
 
-export function rectify(src: { data: Uint8ClampedArray; width: number; height: number }, corners: Point[]): Uint8ClampedArray {
-  const map = homography(corners);
-  const out = new Uint8ClampedArray(W * H * 4);
+export function rectify(src: { data: Uint8ClampedArray; width: number; height: number }, corners: Point[], scale = 1): Uint8ClampedArray {
+  const W2 = W * scale, H2 = H * scale;
+  const map = homography(corners, W2, H2);
+  const out = new Uint8ClampedArray(W2 * H2 * 4);
   const { data, width, height } = src;
-  for (let v = 0; v < H; v++) for (let u = 0; u < W; u++) {
+  for (let v = 0; v < H2; v++) for (let u = 0; u < W2; u++) {
     const p = map(u + 0.5, v + 0.5);
     const x = Math.max(0, Math.min(width - 1.001, p.x - 0.5)), y = Math.max(0, Math.min(height - 1.001, p.y - 0.5));
     const x0 = x | 0, y0 = y | 0, fx = x - x0, fy = y - y0;
-    const i = (y0 * width + x0) * 4, o = (v * W + u) * 4;
+    const i = (y0 * width + x0) * 4, o = (v * W2 + u) * 4;
     for (let c = 0; c < 3; c++) {
       out[o + c] = (data[i + c] * (1 - fx) + data[i + 4 + c] * fx) * (1 - fy) + (data[i + width * 4 + c] * (1 - fx) + data[i + width * 4 + 4 + c] * fx) * fy;
     }
@@ -84,21 +85,3 @@ export function centeringCap(front: number, back: number): number {
 }
 
 export type Area = 'corners' | 'edges' | 'surface';
-/** Antwort → höchstens erreichbare Note (eigene Näherung an die PSA-Beschreibungen). */
-export const CHECKS: Record<Area, { label: string; hint: string; options: [cap: number, text: string][] }> = {
-  corners: { label: 'Ecken', hint: 'Alle vier Ecken, vorn und hinten, stark vergrößert.', options: [
-    [10, 'Alle spitz, kein Weiß'], [9, 'Eine winzige weiße Spitze'], [8, 'Mehrere leicht weiß oder etwas rund'], [6, 'Deutlich abgenutzt oder angestoßen']] },
-  edges: { label: 'Kanten', hint: 'Besonders die Rückseite: helle Punkte im Blau.', options: [
-    [10, 'Makellos'], [9, 'Ein bis zwei winzige helle Punkte'], [8, 'Mehrere Punkte oder leicht ausgefranst'], [6, 'Deutliche Abnutzung']] },
-  surface: { label: 'Oberfläche', hint: 'Karte unter einer Lampe langsam kippen.', options: [
-    [10, 'Nichts zu sehen'], [9, 'Ein winziger Punkt oder hauchfeiner Kratzer'], [8, 'Mehrere Kratzer oder sichtbare Drucklinie'], [6, 'Delle oder deutlicher Kratzer'], [4, 'Knick']] },
-};
-
-export function estimate(front: number, back: number, answers: Record<Area, number>) {
-  const caps = { Zentrierung: centeringCap(front, back), Ecken: answers.corners, Kanten: answers.edges, Oberfläche: answers.surface };
-  const grade = Math.min(...Object.values(caps));
-  const limiting = Object.entries(caps).filter(([, v]) => v === grade && grade < 10).map(([k]) => k);
-  // Messfehler rund ±1 Punkt: an der Grenze ist die nächsttiefere Note möglich.
-  const border = [55, 60, 65, 70].includes(front) || front === 56 || front === 61;
-  return { caps, grade, low: Math.max(1, grade - 1), limiting, border };
-}

@@ -11,6 +11,10 @@ In der App: Mehr → Kartenliste exportieren → `watchlist.json` im Repository 
 Die App trägt fehlende Tage beim Öffnen nach. Karten aus der Suche und Sealed-Produkte mit Cardmarket-Nummer (aus der öffentlichen Cardmarket-Preisdatei).
 Schaltet GitHub den Zeitplan wegen Inaktivität ab: Actions → Workflow → Enable.
 
+## Neu in 1.10
+- Grading: Ecken und Kanten einzeln vergrößert, helle Stellen auf der Rückseite markiert, Fehlerliste mit Ausschnitten,
+  Streiflichtfotos mit Kontrast, Prüfbild zum Speichern. Regeln in `src/lib/inspect.ts`.
+
 ## Neu in 1.9
 - Analyse → **Grading**: Foto entzerren, Zentrierung messen, Detailfotos, Zustands-Check, Einschätzung (PSA-Maßstab, AOG grob)
   und Kosten-Nutzen. Alles auf dem Gerät, Fotos werden nicht gespeichert. Grenzen in `src/lib/grading.ts`.
