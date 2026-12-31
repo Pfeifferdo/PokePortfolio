@@ -3,8 +3,8 @@ import type { Data, Deko, Item, Purchase, Snapshot } from './types';
 
 export const BACKUP_VERSION = 3;
 
-export const makeBackup = (d: Data, deko?: Deko) => ({
-  format: 'pokeportfolio-backup', version: BACKUP_VERSION, exportedAt: new Date().toISOString(), ...d, ...(deko ? { deko } : {}),
+export const makeBackup = (d: Data, deko?: Deko, wishes?: object) => ({
+  format: 'pokeportfolio-backup', version: BACKUP_VERSION, exportedAt: new Date().toISOString(), ...d, ...(deko ? { deko } : {}), ...(wishes ? { wishes } : {}),
 });
 
 export function parseDeko(text: string): Deko | null {

@@ -155,7 +155,7 @@ export default function App() {
       {tab === 'home' && <Home list={list} expenses={data.expenses} deko={dekoImages} onOpen={setOpenId} onAdd={() => go('add')} onAll={() => go('collection')} onBackup={() => go('settings')} onRefresh={manualRefresh} refreshing={refreshing} status={status} backupDue={backupDue} />}
       {tab === 'collection' && <Collection list={list} onOpen={setOpenId} filters={filters} setFilters={setFilters} />}
       {tab === 'add' && <Add data={data} setPairs={pairs} metric={metric} guide={guide} products={products} onProducts={setProducts} onSealed={() => sealed(metric, true)} onExpense={async () => { await reload(); go('home'); }} onSaved={async (id) => { await reload(); go('collection'); setOpenId(id); sealed(metric); }} />}
-      {tab === 'analyse' && <Analyse />}
+      {tab === 'analyse' && <Analyse list={list} />}
       {tab === 'settings' && <Settings data={data} list={list} metric={metric} guide={guide} products={products} lastBackup={lastBackup}
         onMetric={(m) => { setMetric(m); setMeta('metric', m); }} onGuide={setGuide} onProducts={setProducts}
         daily={daily} deko={deko} onDeko={(d) => { setDeko(d); setMeta('deko', d); }}

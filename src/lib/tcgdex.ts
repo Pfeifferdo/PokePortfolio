@@ -171,3 +171,12 @@ export async function setPairs(): Promise<{ en: string; de: string }[]> {
   const german = new Map(de.map((s) => [s.id, s.name]));
   return en.flatMap((s) => (german.has(s.id) ? [{ en: s.name, de: german.get(s.id)! }] : []));
 }
+
+export const listSets = (lang: Lang) => allSets(lang);
+/** Alle Karten eines Sets in Nummernreihenfolge. */
+export async function setCards(setId: string, lang: Lang): Promise<CardHit[]> {
+  const set = await getJson(`${API}/${lang}/sets/${encodeURIComponent(setId)}`);
+  const hits = (set.cards ?? []).map((c: any) => hit(c, set.name));
+  await fillImages(hits, lang);
+  return hits;
+}

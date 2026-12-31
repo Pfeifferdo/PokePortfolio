@@ -1,0 +1,108 @@
+import { useEffect, useState } from 'react';
+import { Trash2 } from 'lucide-react';
+import { getMeta, setMeta } from '../lib/db';
+import { euro, parseEuro } from '../lib/format';
+import { germanCard, judge, mainVariant, values, FEE } from '../lib/wishes';
+import { searchCards, type CardDetail, type CardHit } from '../lib/tcgdex';
+import { CardSearch } from './CardSearch';
+
+/** asked/own als Eingabetext; own leer = Cardmarket-Trend. */
+type Line = { key: string; id: string; name: string; setName: string; localId: string; variant: string; asked: string; own: string };
+
+const cents = (s: string) => parseEuro(s) || 0;
+
+function Entry({ line, onChange, onRemove, onValue }: { line: Line; onChange: (p: Partial<Line>) => void; onRemove: () => void; onValue: (v: number | null) => void }) {
+  const [card, setCard] = useState<CardDetail | null>(null);
+  const [error, setError] = useState('');
+  const [others, setOthers] = useState<{ localId: string; trend: number }[]>([]);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let live = true;
+    setError('');
+    germanCard(line.id).then((c) => live && setCard(c), (e) => live && setError((e as Error).message));
+    return () => { live = false; };
+  }, [line.id, attempt]);
+  // Gleicher Name im selben Set: Verwechslungsgefahr bei sehr unterschiedlichen Preisen.
+  useEffect(() => {
+    let live = true;
+    searchCards(`${line.name} ${line.setName}`, 'de').then(async (hits) => {
+      const same = hits.filter((h: CardHit) => h.id !== line.id && h.setName === line.setName && h.name === line.name).slice(0, 6);
+      const found = await Promise.allSettled(same.map((h) => germanCard(h.id)));
+      if (live) setOthers(found.flatMap((r) => {
+        const t = r.status === 'fulfilled' ? values(mainVariant(r.value)).trend : null;
+        return r.status === 'fulfilled' && t ? [{ localId: r.value.localId, trend: t }] : [];
+      }));
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [line.id, line.name, line.setName]);
+
+  const variant = card ? card.variants.find((v) => v.key === line.variant) ?? mainVariant(card) : null;
+  const price = variant ? values(variant) : null;
+  const value = line.own ? cents(line.own) || null : price?.trend ?? null;
+  useEffect(() => { onValue(value); }, [value]);
+  const asked = cents(line.asked);
+  const result = value ? judge(value, asked) : null;
+
+  return (
+    <section className="panel offer-line">
+      <div className="offer-head">
+        <span><b>{line.name}</b><small>{line.setName} · Nr. {line.localId}</small></span>
+        <button className="icon-button" aria-label={`${line.name} entfernen`} onClick={onRemove}><Trash2 size={17} /></button>
+      </div>
+      {error && <p className="error">{error} <button className="secondary" onClick={() => setAttempt(attempt + 1)}>Erneut</button></p>}
+      {!card && !error && <p className="muted">Preis wird geladen…</p>}
+      {card && card.variants.length > 1 && <select aria-label="Ausführung" value={variant!.key} onChange={(ev) => onChange({ variant: ev.target.value })}>
+        {card.variants.map((v) => <option key={v.key} value={v.key}>{v.label}</option>)}
+      </select>}
+      {price && <p className="muted">Trend {price.trend ? euro(price.trend) : '–'} · 7 Tage {price.avg7 ? euro(price.avg7) : '–'} · 30 Tage {price.avg30 ? euro(price.avg30) : '–'}</p>}
+      <div className="offer-inputs">
+        <label><small>Verlangt (€)</small><input inputMode="decimal" value={line.asked} onChange={(ev) => onChange({ asked: ev.target.value })} /></label>
+        <label><small>Eigener Wert (€)</small><input inputMode="decimal" value={line.own} placeholder={price?.trend ? (price.trend / 100).toFixed(2).replace('.', ',') : ''} onChange={(ev) => onChange({ own: ev.target.value })} /></label>
+      </div>
+      {result && <p>Gebot <b>{euro(result.bid)}</b> · höchstens <b>{euro(result.limit)}</b>{result.verdict && ` · ${result.verdict}`}</p>}
+      {others.length > 0 && <p className="notice">Gleicher Name im Set: {others.map((o) => `Nr. ${o.localId} ≈ ${euro(o.trend)}`).join(', ')}. Lass dir die Nummer bestätigen.</p>}
+    </section>
+  );
+}
+
+export function Offer() {
+  const [lines, setLines] = useState<Line[] | null>(null);
+  const [worth, setWorth] = useState<Record<string, number | null>>({});
+  const [total, setTotal] = useState('');
+  const [copied, setCopied] = useState(false);
+  useEffect(() => { getMeta<{ lines: Line[]; total: string }>('angebot').then((a) => { setLines(a?.lines ?? []); setTotal(a?.total ?? ''); }); }, []);
+  const save = (next: Line[], sum = total) => { setLines(next); setTotal(sum); setCopied(false); setMeta('angebot', { lines: next, total: sum }); };
+  if (!lines) return <p className="muted">Lädt…</p>;
+
+  const add = (c: CardHit) => save([...lines, { key: `${c.id}-${Date.now()}`, id: c.id, name: c.name, setName: c.setName, localId: c.localId, variant: '', asked: '', own: '' }]);
+  const priced = lines.filter((l) => worth[l.key]);
+  const value = priced.reduce((n, l) => n + worth[l.key]!, 0);
+  // Gesamtpreis hat Vorrang; sonst die Summe der Einzelpreise, aber nur wenn alle eingetragen sind.
+  const singles = priced.every((l) => cents(l.asked) > 0) ? priced.reduce((n, l) => n + cents(l.asked), 0) : 0;
+  const asked = cents(total) || singles;
+  const result = value ? judge(value, asked) : null;
+
+  return (
+    <>
+      <p className="muted">Karten eines Angebots hinzufügen und den verlangten Preis eintragen. Preise: Cardmarket über TCGdex, nicht nach Sprache oder Zustand getrennt.</p>
+      <CardSearch action="Hinzufügen" onPick={add} />
+      {lines.map((l) => <Entry key={l.key} line={l} onChange={(p) => save(lines.map((x) => (x.key === l.key ? { ...x, ...p } : x)))}
+        onRemove={() => save(lines.filter((x) => x.key !== l.key))} onValue={(v) => setWorth((w) => (w[l.key] === v ? w : { ...w, [l.key]: v }))} />)}
+      {lines.length > 0 && <section className="panel">
+        <h2>Zusammen</h2>
+        <div className="offer-inputs"><label><small>Gesamtpreis verlangt (€, falls Paket)</small><input inputMode="decimal" value={total} placeholder={singles ? (singles / 100).toFixed(2).replace('.', ',') : ''} onChange={(ev) => save(lines, ev.target.value)} /></label></div>
+        <div className="detail-grid">
+          <div><small>Wert</small><b>{euro(value)}</b></div>
+          <div><small>Gebot</small><b>{result ? euro(result.bid) : '–'}</b></div>
+          <div><small>Höchstens</small><b>{result ? euro(result.limit) : '–'}</b></div>
+        </div>
+        {priced.length < lines.length && <p className="error">{lines.length - priced.length} Karte(n) ohne Wert sind nicht eingerechnet. Trag einen eigenen Wert ein.</p>}
+        {result && asked > 0 && <p><b>{result.verdict}.</b> Verlangt {euro(asked)}. Beim Weiterverkauf zum Wert blieben nach {FEE * 100} % Gebühr {euro(result.profit)} (ohne Versand).</p>}
+        {result && <button className="secondary full" onClick={async () => {
+          await navigator.clipboard?.writeText(`Hallo, ich nehme ${lines.length === 1 ? 'die Karte' : `alle ${lines.length} Karten`} für ${euro(result.bid)}. Passt das? Schick mir bitte noch Fotos von Vorder- und Rückseite mit sichtbarer Kartennummer. Viele Grüße`).then(() => setCopied(true), () => {});
+        }}>{copied ? 'Kopiert' : 'Nachricht mit Gebot kopieren'}</button>}
+        <button className="secondary full" onClick={() => { if (confirm('Angebot leeren?')) { save([], ''); setWorth({}); } }}>Neues Angebot</button>
+      </section>}
+    </>
+  );
+}

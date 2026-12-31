@@ -2,9 +2,13 @@ import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { ExternalLink, Search, Star } from 'lucide-react';
 import { CHASE, SIGNALS, loadAnalyse, loadSeries, monthly, select, shortSet, sirPacks, type Analyse as Data, type Entry, type Filter, type SignalKey } from '../lib/analyse';
 import { PULL_SOURCE } from '../data/pullraten';
-import { getMeta, setMeta } from '../lib/db';
+import type { Position } from '../lib/calc';
+import { EMPTY, loadWishes, saveWishes, type Wishes } from '../lib/wishes';
 import { dateDe, euro } from '../lib/format';
 import { CurveChart, MarketChart } from './Charts';
+import { Gaps } from './Gaps';
+import { Offer } from './Offer';
+import { Wishlist } from './Wishlist';
 import { CardImg, Head, Sheet, tone } from './common';
 
 const image = (id: number) => `https://tcgplayer-cdn.tcgplayer.com/product/${id}_200w.jpg`;
@@ -13,6 +17,9 @@ const money = (usd: number, rate: number | null) => (rate ? euro(Math.round(usd 
 const START: Filter = { query: '', lang: 3, group: 'chase', set: 0, maxEuro: 0, signal: 'trend', sort: 'c3' };
 // Bleibt beim Tabwechsel erhalten.
 let remembered = START;
+type Mode = 'search' | 'offer' | 'gaps' | 'wishes';
+let lastMode: Mode = 'search';
+const MODES: [Mode, string][] = [['search', 'Suche'], ['offer', 'Angebot'], ['gaps', 'Lücken'], ['wishes', 'Wünsche']];
 
 function Item({ e, rate, onOpen }: { e: Entry; rate: number | null; onOpen: () => void }) {
   return (
@@ -105,18 +112,23 @@ function Product({ data, e, onClose, onOpen, marked, onMark }: { data: Data; e: 
   );
 }
 
-export function Analyse() {
+export function Analyse({ list }: { list: Position[] }) {
+  const [mode, setMode] = useState<Mode>(lastMode);
+  const [wishes, setWishes] = useState<Wishes>(EMPTY);
+  const [ready, setReady] = useState(false);
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [filter, setFilter] = useState<Filter>(remembered);
   const [shown, setShown] = useState(40);
   const [open, setOpen] = useState<Entry | null>(null);
-  const [merk, setMerk] = useState<Set<number>>(new Set());
+  const merk = useMemo(() => new Set(wishes.merkliste), [wishes.merkliste]);
   const deferred = useDeferredValue(filter);
   const change = (patch: Partial<Filter>) => { remembered = { ...filter, ...patch }; setFilter(remembered); setShown(40); };
 
-  useEffect(() => { getMeta<number[]>('merkliste').then((ids) => setMerk(new Set(ids ?? []))); }, []);
+  useEffect(() => { loadWishes().then((w) => { setWishes(w); setReady(true); }); }, []);
+  // Erst speichern, wenn geladen ist – sonst würde eine leere Liste die vorhandene überschreiben.
+  const changeWishes = (w: Wishes) => { if (!ready) return; setWishes(w); saveWishes(w); };
   useEffect(() => {
     setError(false);
     loadAnalyse().then(setData, () => setError(true));
@@ -125,9 +137,7 @@ export function Analyse() {
   const found = useMemo(() => (data ? select(data, deferred, merk) : []), [data, deferred, merk]);
   const sets = useMemo(() => data?.index.sets.filter((s) => s[1] === filter.lang).sort((a, b) => b[3].localeCompare(a[3])) ?? [], [data, filter.lang]);
   const mark = (id: number) => {
-    const next = new Set(merk);
-    if (!next.delete(id)) next.add(id);
-    setMerk(next); setMeta('merkliste', [...next]);
+    changeWishes({ ...wishes, merkliste: merk.has(id) ? wishes.merkliste.filter((x) => x !== id) : [...wishes.merkliste, id] });
   };
 
   const signal = filter.signal && filter.signal !== 'merk' ? filter.signal : null;
@@ -137,6 +147,11 @@ export function Analyse() {
   return (
     <main>
       <Head eyebrow="Kaufideen aus Preisdaten" title="Analyse" />
+      <div className="segmented four">{MODES.map(([m, label]) => <button key={m} className={mode === m ? 'active' : ''} aria-pressed={mode === m} onClick={() => { lastMode = m; setMode(m); }}>{label}</button>)}</div>
+      {mode === 'offer' && <Offer />}
+      {mode === 'gaps' && ready && <Gaps list={list} wishes={wishes} onWishes={changeWishes} />}
+      {mode === 'wishes' && ready && <Wishlist wishes={wishes} onWishes={changeWishes} />}
+      {mode === 'search' && <>
       {error && <><p className="error" role="alert">Die Analysedaten konnten nicht geladen werden. Bist du online?</p><button className="secondary full" onClick={() => setAttempt(attempt + 1)}>Erneut versuchen</button></>}
       {!data && !error && <p className="muted">Daten werden geladen…</p>}
       {data && <>
@@ -145,8 +160,8 @@ export function Analyse() {
           <input type="search" value={filter.query} placeholder="z. B. Karpador, Glurak 151" aria-label="Suchen" onChange={(ev) => change({ query: ev.target.value, ...(ev.target.value && !filter.query ? { signal: '' as const, group: '', sort: 'teuer' } : {}) })} />
         </div>
         <div className="chips">
-          {([['', 'Alle'], ['trend', SIGNALS.trend.label], ['boden', SIGNALS.boden.label], ['rutsch', SIGNALS.rutsch.label], ['merk', `Merkliste (${merk.size})`]] as [SignalKey, string][]).map(([key, label]) =>
-            <button key={key} className={filter.signal === key ? 'primary' : 'secondary'} aria-pressed={filter.signal === key} onClick={() => change(key === 'merk' ? { signal: key, group: '', set: 0, query: '', maxEuro: 0 } : { signal: key })}>{label}</button>)}
+          {([['', 'Alle'], ['trend', SIGNALS.trend.label], ['boden', SIGNALS.boden.label], ['rutsch', SIGNALS.rutsch.label]] as [SignalKey, string][]).map(([key, label]) =>
+            <button key={key} className={filter.signal === key ? 'primary' : 'secondary'} aria-pressed={filter.signal === key} onClick={() => change({ signal: key })}>{label}</button>)}
         </div>
         <div className="filters">
           <select aria-label="Art" value={filter.group} onChange={(ev) => change({ group: ev.target.value })}>
@@ -182,7 +197,8 @@ export function Analyse() {
         <p className="muted">{found.length.toLocaleString('de-DE')} Treffer · Stand {dateDe(data.stand)} · US-Marktpreise{data.rate ? ' in Euro' : ''}</p>
         {found.slice(0, shown).map((e) => <Item key={e.id} e={e} rate={data.rate} onOpen={() => setOpen(e)} />)}
         {found.length > shown && <button className="secondary full" onClick={() => setShown(shown + 40)}>Mehr anzeigen</button>}
-        {!found.length && <p className="muted">{filter.signal === 'merk' ? 'Noch nichts gemerkt.' : 'Keine Treffer. Lockere die Filter.'} Produkte unter etwa 3 $ sind nicht erfasst.</p>}
+        {!found.length && <p className="muted">Keine Treffer. Lockere die Filter. Produkte unter etwa 3 $ sind nicht erfasst.</p>}
+      </>}
       </>}
       {data && open && <Product key={open.id} data={data} e={open} onClose={() => setOpen(null)} onOpen={setOpen} marked={merk.has(open.id)} onMark={() => mark(open.id)} />}
     </main>

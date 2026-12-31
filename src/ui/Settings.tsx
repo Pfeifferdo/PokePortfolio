@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Download, FileUp, History, Trash2, Undo2, Upload, X } from 'lucide-react';
 import { makeBackup, parseBackup, parseDeko } from '../lib/backup';
+import { loadWishes, mergeWishes, parseWishes, saveWishes, type Wishes } from '../lib/wishes';
 import { parseFile, type Guide, type Product } from '../lib/cardmarket';
 import { collectionCsv, expensesCsv, purchasesCsv } from '../lib/csv';
 import { apply, loadAll, removeRow, setMeta, write } from '../lib/db';
@@ -45,6 +46,9 @@ export default function Settings({ data, list, metric, guide, products, lastBack
   const say = (at: string, text: string, error = false) => setMessage({ at, text, error });
   const note = (at: string) => message?.at === at && <p className={message.error ? 'error' : 'ok'} role="status">{message.text}</p>;
 
+  const [wishes, setWishes] = useState<Wishes>();
+  useEffect(() => { loadWishes().then(setWishes); }, []);
+
   async function restore(file: File, replace: boolean) {
     try {
       const next = parseBackup(await file.text());
@@ -56,6 +60,13 @@ export default function Settings({ data, list, metric, guide, products, lastBack
       else await apply(mergeBackup(await loadAll(), next));
       const restored = parseDeko(await file.text());
       if (restored && (replace || !(deko.itemIds.length + deko.photos.length))) onDeko(restored);
+      // Ältere Sicherungen haben keine Wunschliste: dann bleibt die vorhandene.
+      const wished = parseWishes(await file.text());
+      if (wished) {
+        const merged = replace ? wished : mergeWishes(await loadWishes(), wished);
+        await saveWishes(merged);
+        setWishes(merged);
+      }
       await onChanged();
       say('backup', `Backup importiert: ${next.items.length} Positionen.`);
     } catch (e) { say('backup', `Nichts wurde geändert. ${(e as Error).message}`, true); }
@@ -153,7 +164,7 @@ export default function Settings({ data, list, metric, guide, products, lastBack
         <h2>Datensicherung</h2>
         <p className="muted">Deine Sammlung liegt nur auf diesem Gerät. Wird die App oder der Browserspeicher gelöscht, ist sie weg – auch iOS kann Speicher entfernen. Sichere regelmäßig, am besten nach iCloud Drive („In Dateien sichern“).</p>
         <button className="primary full" onClick={async () => {
-          if (await saveFile(`pokeportfolio-backup-${today()}.json`, JSON.stringify(makeBackup(data, deko)), 'application/json')) onBackedUp();
+          if (await saveFile(`pokeportfolio-backup-${today()}.json`, JSON.stringify(makeBackup(data, deko, wishes)), 'application/json')) onBackedUp();
         }}><Download size={17} /> Backup exportieren (JSON)</button>
         <p className="muted">{lastBackup ? `Letztes Backup: ${dateDe(lastBackup)}` : 'Noch kein Backup erstellt.'}</p>
         {picker('Backup hinzufügen', '.json,application/json', (f) => restore(f[0], false))}
@@ -195,7 +206,7 @@ export default function Settings({ data, list, metric, guide, products, lastBack
       <section className="panel">
         <h2>Auf dem iPhone installieren</h2>
         <p className="muted">In Safari öffnen → Teilen → „Zum Home-Bildschirm“. Wichtig: Die installierte App hat einen eigenen Speicher. Also zuerst installieren, dann Karten eintragen.</p>
-        <p className="muted">PokéPortfolio 1.6 · Keine Registrierung · Keine Cloud · Kartendaten: TCGdex, US-Preise: TCGplayer via TCGCSV. Inoffizielle private App, nicht mit Nintendo, The Pokémon Company oder Cardmarket verbunden.</p>
+        <p className="muted">PokéPortfolio 1.7 · Keine Registrierung · Keine Cloud · Kartendaten: TCGdex, US-Preise: TCGplayer via TCGCSV. Inoffizielle private App, nicht mit Nintendo, The Pokémon Company oder Cardmarket verbunden.</p>
       </section>
     </main>
   );
