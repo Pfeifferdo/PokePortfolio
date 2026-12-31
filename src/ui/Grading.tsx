@@ -141,6 +141,8 @@ export function Grading() {
   const answered = answers.corners && answers.edges && answers.surface;
   const missing = DETAILS.filter(([k]) => !s.photos[k]);
   const result = measured && answered ? estimate(centering(front!.borders!).worst, centering(back!.borders!).worst, answers as Record<Area, number>) : null;
+  // Vorsichtig gerechnet: mit dem unteren Ende der Spanne.
+  const gradedLabel = s.service === 'psa' ? `Verkaufspreis als PSA ${result ? result.low : '(Note folgt oben)'} (€)` : 'Verkaufspreis als AOG-Slab (€)';
   const money = (t: string) => parseEuro(t) || 0;
   const gain = money(s.graded) - money(s.raw) - money(s.fee) - money(s.shipping);
   const corner = (flat: string, i: number) => ({ backgroundImage: `url(${flat})`, backgroundSize: '600% auto', backgroundPosition: `${i % 2 ? 100 : 0}% ${i > 1 ? 100 : 0}%` });
@@ -186,16 +188,17 @@ export function Grading() {
 
       <section className="panel">
         <h2>6. Lohnt es sich?</h2>
+        <p className="muted">Grading kostet Geld und lohnt nur, wenn die gegradete Karte deutlich mehr bringt. Trag ein, wofür die Karte ohne und mit Note verkauft wird – diese Preise kennt die App nicht, schau bei verkauften Angeboten nach. Gebühr und Versand sind Richtwerte.{s.service === 'psa' && result && result.low !== result.grade && ` Gerechnet wird vorsichtig mit PSA ${result.low}.`}</p>
         <div className="segmented">{(['aog', 'psa'] as const).map((v) => <button key={v} className={s.service === v ? 'active' : ''} aria-pressed={s.service === v} onClick={() => set({ service: v, fee: FEES[v] })}>{v.toUpperCase()}</button>)}</div>
         <div className="offer-inputs">
-          {([['raw', 'Wert ungegradet (€)'], ['graded', 'Wert mit erwarteter Note (€)'], ['fee', 'Grading-Gebühr (€)'], ['shipping', 'Versand hin und zurück (€)']] as const).map(([k, label]) =>
+          {([['raw', 'Wert ungegradet (€)'], ['graded', gradedLabel], ['fee', 'Grading-Gebühr (€)'], ['shipping', 'Versand hin und zurück (€)']] as const).map(([k, label]) =>
             <label key={k}><small>{label}</small><input inputMode="decimal" value={s[k]} onChange={(e) => set({ [k]: e.target.value })} /></label>)}
         </div>
         {money(s.graded) > 0 && money(s.raw) > 0 && <p className={gain > 0 ? 'positive' : 'negative'}>{gain > 0 ? 'Mehrwert' : 'Verlust'}: <b>{euro(Math.abs(gain))}</b> gegenüber dem Verkauf ohne Grading (vor Verkaufsgebühren).</p>}
         <p className="muted">{s.service === 'aog'
           ? 'AOG Standard ab 23,90 € bis 100 € Kartenwert (höher: 26,90 € bis 250 €, 36,90 € bis 500 €), Rückversand 6,99 €; Hinversand kommt dazu.'
           : 'PSA: 40 € ist nur ein Platzhalter nach dem US-Preis (Value 39,99 $). Europa-Preis, Versand, Zoll und Mitgliedschaft vor dem Einschicken auf psacard.com prüfen.'}</p>
-        <a className="secondary full" target="_blank" rel="noreferrer" href={`https://www.ebay.de/sch/i.html?LH_Sold=1&LH_Complete=1&_nkw=${encodeURIComponent(`pokemon ${s.service === 'aog' ? 'AOG' : 'PSA'} ${result?.grade ?? 10}`)}`}>Verkaufte gegradete Karten auf eBay (Kartenname ergänzen)</a>
+        <a className="secondary full" target="_blank" rel="noreferrer" href={`https://www.ebay.de/sch/i.html?LH_Sold=1&LH_Complete=1&_nkw=${encodeURIComponent(`pokemon ${s.service === 'aog' ? 'AOG' : 'PSA'} ${s.service === 'psa' ? result?.low ?? '' : ''}`)}`}>Verkaufte gegradete Karten auf eBay (Kartenname ergänzen)</a>
       </section>
       <button className="secondary full" onClick={() => { if (confirm('Fotos und Angaben verwerfen?')) { remembered = START; setState(START); window.scrollTo(0, 0); } }}>Nächste Karte</button>
     </>
