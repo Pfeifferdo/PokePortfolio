@@ -3,7 +3,7 @@ import type { Data, Item, Metric, PriceSource, Snapshot } from './types';
 import { METRIC_LABEL } from './types';
 import { bySnapshotTime } from './calc';
 import { getCard, matchVariant, priceFrom } from './tcgdex';
-import { guidePrice, type Guide } from './cardmarket';
+import { itemPrice, type Guide } from './cardmarket';
 import { today, uid } from './format';
 
 export type Quote = { unitCents: number; date: string; ref: string };
@@ -36,7 +36,7 @@ export const cardmarketFileProvider = (guide: Guide): PriceProvider => ({
   source: 'cardmarket',
   supports: (i) => !!i.cardmarketId,
   async getPrice(item, metric) {
-    const cents = guidePrice(guide, item.cardmarketId!, metric, item.link?.variantType === 'reverse' && !item.link.foil);
+    const cents = itemPrice(guide, item.cardmarketId!, metric, item.kind === 'sealed', item.link?.variantType === 'reverse' && !item.link.foil);
     return cents ? { unitCents: cents, date: guide.date, ref: `${METRIC_LABEL[metric]} · Produkt ${item.cardmarketId}` } : null;
   },
 });

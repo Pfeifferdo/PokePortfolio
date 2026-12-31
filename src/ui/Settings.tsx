@@ -206,7 +206,7 @@ export default function Settings({ data, list, metric, guide, products, lastBack
       <section className="panel">
         <h2>Auf dem iPhone installieren</h2>
         <p className="muted">In Safari öffnen → Teilen → „Zum Home-Bildschirm“. Wichtig: Die installierte App hat einen eigenen Speicher. Also zuerst installieren, dann Karten eintragen.</p>
-        <p className="muted">PokéPortfolio 1.7 · Keine Registrierung · Keine Cloud · Kartendaten: TCGdex, US-Preise: TCGplayer via TCGCSV. Inoffizielle private App, nicht mit Nintendo, The Pokémon Company oder Cardmarket verbunden.</p>
+        <p className="muted">PokéPortfolio 1.8 · Keine Registrierung · Keine Cloud · Kartendaten: TCGdex, US-Preise: TCGplayer via TCGCSV. Inoffizielle private App, nicht mit Nintendo, The Pokémon Company oder Cardmarket verbunden.</p>
       </section>
     </main>
   );

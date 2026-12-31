@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { ChevronLeft, Package, Search, Plus } from 'lucide-react';
 import type { Data, Expense, Item, Metric, Snapshot } from '../lib/types';
 import { getCard, priceFrom, searchCards, type CardDetail, type CardHit, type Lang, type Variant } from '../lib/tcgdex';
-import { downloadProducts, guidePrice, PRODUCT_FILE_URL, searchProducts, type Guide, type Product } from '../lib/cardmarket';
+import { downloadProducts, itemPrice, PRODUCT_FILE_URL, searchProducts, type Guide, type Product } from '../lib/cardmarket';
 import { germanName, type SetPair } from '../lib/german';
 import { euro, parseEuro, today, uid } from '../lib/format';
 import { setMeta, write } from '../lib/db';
@@ -98,7 +98,7 @@ export default function Add({ data, setPairs, metric, guide, products, onProduct
   const reversed = item.link?.variantType === 'reverse' && !item.link.foil;
   const suggestion = variant
     ? priceFrom(variant.pricing, variant, metric)
-    : guide && item.cardmarketId ? guidePrice(guide, item.cardmarketId, metric, reversed) : null;
+    : guide && item.cardmarketId ? itemPrice(guide, item.cardmarketId, metric, item.kind === 'sealed', reversed) : null;
 
   const duplicate = data.items.find((x) => x.kind === item.kind && (item.link
     ? x.link?.tcgdexId === item.link.tcgdexId && x.link.variantType === item.link.variantType && x.link.foil === item.link.foil && x.language === item.language && x.condition === item.condition

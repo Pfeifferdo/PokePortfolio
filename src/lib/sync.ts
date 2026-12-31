@@ -25,21 +25,38 @@ export function backfill(data: Pick<Data, 'items' | 'snapshots'>, h: PriceHistor
     const days = h.cards[watchKey(watchOf(item))];
     if (!days) continue;
     const known = data.snapshots.filter((s) => s.itemId === item.id).sort((a, b) => a.date.localeCompare(b.date) || a.fetchedAt.localeCompare(b.fetchedAt));
-    const taken = new Set(known.map((s) => s.date));
+    // Handwerte sperren den Tag nicht: bei eingeschalteter Automatik gilt am selben Tag wieder der Marktpreis.
+    const taken = new Set(known.filter((s) => s.source !== 'manual').map((s) => s.date));
+    // Sealed hat oft keinen 7-/30-Tage-Schnitt: dann der Trend.
+    const price = (c: Day[1]) => c[metric] ?? (item.kind === 'sealed' ? c.trend : undefined);
+    const make = (date: string, unitCents: number, after?: Snapshot): Snapshot => {
+      // Muss nach einem Handwert desselben Tages einsortiert werden.
+      const noon = `${date}T12:00:00.000Z`;
+      const fetchedAt = after && after.date === date && after.fetchedAt >= noon ? new Date(Date.parse(after.fetchedAt) + 1).toISOString() : noon;
+      return {
+        id: `tag-${item.id}-${date}`, itemId: item.id, date, fetchedAt, unitCents, currency: 'EUR', source: item.kind === 'sealed' ? 'cardmarket' : 'tcgdex',
+        ref: `${label}${item.cardmarketId ? ` · Produkt ${item.cardmarketId}` : ''}`,
+      };
+    };
     for (const [date, cents] of days) {
-      const unitCents = cents[metric];
+      const unitCents = price(cents);
       if (!unitCents || taken.has(date)) continue;
       let at = known.length;
       while (at > 0 && known[at - 1].date > date) at--;
       const before = known[at - 1];
       if (before && before.source !== 'manual' && before.unitCents === unitCents) continue;
-      const snap: Snapshot = {
-        id: `tag-${item.id}-${date}`, itemId: item.id, date, fetchedAt: `${date}T12:00:00.000Z`, unitCents, currency: 'EUR', source: item.kind === 'sealed' ? 'cardmarket' : 'tcgdex',
-        ref: `${label}${item.cardmarketId ? ` · Produkt ${item.cardmarketId}` : ''}`,
-      };
+      const snap = make(date, unitCents, before);
       known.splice(at, 0, snap);
       taken.add(date);
       added.push(snap);
+    }
+    // Die Datei speichert nur Änderungen: Ist der neueste Stand ein Handwert, gilt der letzte Preis auch ohne neuen Eintrag.
+    const last = known.at(-1);
+    const latest = days.at(-1);
+    if (last?.source === 'manual' && latest) {
+      const checked = /^\d{4}-\d{2}-\d{2}/.test(h.updated) ? h.updated.slice(0, 10) : latest[0];
+      const unitCents = price(latest[1]);
+      if (unitCents && checked >= last.date && !taken.has(checked)) added.push(make(checked, unitCents, last));
     }
   }
   return added;

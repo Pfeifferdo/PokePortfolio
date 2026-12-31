@@ -18,7 +18,9 @@ test('Kartenliste: nur automatische Karten, ohne Doppelte und ohne private Angab
 test('fehlende Tage werden nachgetragen, Vorhandenes bleibt', () => {
   const data = { items: [card('a')], snapshots: [snap('2027-01-01', 100), snap('2027-01-04', 999, 'manual')] };
   const added = backfill(data, history, 'trend', 'Preistrend');
-  expect(added.map((s) => [s.date, s.unitCents])).toEqual([['2027-01-03', 120]]);
+  // Der Handwert vom 04.01. wird bei eingeschalteter Automatik vom Marktpreis abgelöst.
+  expect(added.map((s) => [s.date, s.unitCents])).toEqual([['2027-01-03', 120], ['2027-01-04', 130]]);
+  expect(added[1].fetchedAt > '2027-01-04T12:00').toBe(true);
   expect(backfill({ ...data, snapshots: [...data.snapshots, ...added] }, history, 'trend', 'x')).toEqual([]);
 });
 
@@ -33,4 +35,12 @@ test('Sealed mit Cardmarket-Nummer kommt in die Liste und wird nachgetragen', ()
   expect(watchlist([box])).toEqual([{ sealed: true, cardmarketId: 9 }]);
   const h = parseHistory({ updated: 'x', cards: { 'cm|9': [['2027-01-01', { trend: 5000 }]] } })!;
   expect(backfill({ items: [box], snapshots: [] }, h, 'trend', 'x')).toMatchObject([{ unitCents: 5000, source: 'cardmarket' }]);
+});
+
+test('Handwert am selben Tag ohne neuen Listeneintrag; Sealed ohne 7-Tage-Schnitt nimmt den Trend', () => {
+  const box = { id: 'a', kind: 'sealed', autoPrice: true, cardmarketId: 9 } as Item;
+  const h = parseHistory({ updated: '2027-01-06T05:00:00Z', cards: { 'cm|9': [['2027-01-01', { trend: 5000 }]] } })!;
+  const manual = { ...snap('2027-01-06', 1, 'manual'), fetchedAt: '2027-01-06T18:00:00.000Z' };
+  const added = backfill({ items: [box], snapshots: [snap('2027-01-01', 5000, 'cardmarket'), manual] }, h, 'avg7', 'x');
+  expect(added).toMatchObject([{ date: '2027-01-06', unitCents: 5000, fetchedAt: '2027-01-06T18:00:00.001Z' }]);
 });

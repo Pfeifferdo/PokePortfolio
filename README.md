@@ -11,6 +11,11 @@ In der App: Mehr → Kartenliste exportieren → `watchlist.json` im Repository 
 Die App trägt fehlende Tage beim Öffnen nach. Karten aus der Suche und Sealed-Produkte mit Cardmarket-Nummer (aus der öffentlichen Cardmarket-Preisdatei).
 Schaltet GitHub den Zeitplan wegen Inaktivität ab: Actions → Workflow → Enable.
 
+## Neu in 1.8
+- Angebot: **Gekauft**-Knopf (legt Karten mit anteiligem Preis an) und deutscher Wert aus deinen Anpassungen.
+- Ein Handwert blockiert am selben Tag nicht mehr den automatischen Preis.
+- Sealed ohne 7-/30-Tage-Schnitt nimmt den Trend.
+
 ## Neu in 1.7
 - Reiter Analyse: **Angebot** (Wert, Gebot 80 %, Obergrenze 87 %), **Lücken** (fehlende Karten je Set), **Wünsche** (mit Wunschpreis).
 - Wunschliste und Wunschpreise sind Teil der Sicherung.

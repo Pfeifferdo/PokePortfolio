@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Trash2 } from 'lucide-react';
-import { getMeta, setMeta } from '../lib/db';
-import { euro, parseEuro } from '../lib/format';
+import { germanFactor, planBuy } from '../lib/buy';
+import { getMeta, setMeta, write } from '../lib/db';
+import { centsToInput, euro, parseEuro, today, uid } from '../lib/format';
+import type { Data, Metric } from '../lib/types';
 import { germanCard, judge, mainVariant, values, FEE } from '../lib/wishes';
 import { searchCards, type CardDetail, type CardHit } from '../lib/tcgdex';
 import { CardSearch } from './CardSearch';
@@ -65,13 +67,17 @@ function Entry({ line, onChange, onRemove, onValue }: { line: Line; onChange: (p
   );
 }
 
-export function Offer() {
+export function Offer({ data, metric, onChanged }: { data: Data; metric: Metric; onChanged: () => Promise<void> }) {
+  const [buy, setBuy] = useState<{ price: string; shipping: string } | null>(null);
+  const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const german = germanFactor(data.items);
   const [lines, setLines] = useState<Line[] | null>(null);
   const [worth, setWorth] = useState<Record<string, number | null>>({});
   const [total, setTotal] = useState('');
   const [copied, setCopied] = useState(false);
   useEffect(() => { getMeta<{ lines: Line[]; total: string }>('angebot').then((a) => { setLines(a?.lines ?? []); setTotal(a?.total ?? ''); }); }, []);
-  const save = (next: Line[], sum = total) => { setLines(next); setTotal(sum); setCopied(false); setMeta('angebot', { lines: next, total: sum }); };
+  const save = (next: Line[], sum = total) => { setLines(next); setTotal(sum); setCopied(false); setBuy(null); setMeta('angebot', { lines: next, total: sum }); };
   if (!lines) return <p className="muted">Lädt…</p>;
 
   const add = (c: CardHit) => save([...lines, { key: `${c.id}-${Date.now()}`, id: c.id, name: c.name, setName: c.setName, localId: c.localId, variant: '', asked: '', own: '' }]);
@@ -82,10 +88,42 @@ export function Offer() {
   const asked = cents(total) || singles;
   const result = value ? judge(value, asked) : null;
 
+  async function applyGerman() {
+    const next = await Promise.all(lines!.map(async (l) => {
+      try {
+        const card = await germanCard(l.id);
+        const trend = values(card.variants.find((v) => v.key === l.variant) ?? mainVariant(card)).trend;
+        return trend ? { ...l, own: centsToInput(Math.round(trend * german!.factor)) } : l;
+      } catch { return l; }
+    }));
+    save(next);
+  }
+
+  async function saveBuy() {
+    const price = parseEuro(buy!.price), shipping = parseEuro(buy!.shipping) ?? 0;
+    if (price === null || Number.isNaN(price) || Number.isNaN(shipping)) return setMessage({ text: 'Bitte Beträge wie 210 oder 4,50 eingeben.', error: true });
+    setSaving(true);
+    try {
+      const cards = await Promise.all(lines!.map(async (l) => {
+        const card = await germanCard(l.id);
+        return { card, variant: card.variants.find((v) => v.key === l.variant) ?? mainVariant(card), weight: worth[l.key] ?? 0 };
+      }));
+      await write(planBuy(data, cards, price, shipping, metric, today(), uid));
+      save([], ''); setWorth({});
+      setMessage({ text: `${cards.length} Karte(n) für ${euro(price + shipping)} in die Sammlung übernommen.`, error: false });
+      await onChanged();
+    } catch (e) { setMessage({ text: `Nichts gespeichert. ${(e as Error).message}`, error: true }); }
+    setSaving(false);
+  }
+
   return (
     <>
       <p className="muted">Karten eines Angebots hinzufügen und den verlangten Preis eintragen. Preise: Cardmarket über TCGdex, nicht nach Sprache oder Zustand getrennt.</p>
-      <CardSearch action="Hinzufügen" onPick={add} />
+      {message && <p className={message.error ? 'error' : 'ok'} role="status">{message.text}</p>}
+      <CardSearch action="Hinzufügen" onPick={(c) => { setMessage(null); add(c); }} />
+      {german && lines.length > 0 && <button className="secondary full" onClick={applyGerman}>
+        Deutschen Wert übernehmen ({german.factor >= 1 ? '+' : '−'}{Math.abs(Math.round((german.factor - 1) * 100))} %, aus {german.count} Anpassung{german.count > 1 ? 'en' : ''})
+      </button>}
       {lines.map((l) => <Entry key={l.key} line={l} onChange={(p) => save(lines.map((x) => (x.key === l.key ? { ...x, ...p } : x)))}
         onRemove={() => save(lines.filter((x) => x.key !== l.key))} onValue={(v) => setWorth((w) => (w[l.key] === v ? w : { ...w, [l.key]: v }))} />)}
       {lines.length > 0 && <section className="panel">
@@ -101,6 +139,16 @@ export function Offer() {
         {result && <button className="secondary full" onClick={async () => {
           await navigator.clipboard?.writeText(`Hallo, ich nehme ${lines.length === 1 ? 'die Karte' : `alle ${lines.length} Karten`} für ${euro(result.bid)}. Passt das? Schick mir bitte noch Fotos von Vorder- und Rückseite mit sichtbarer Kartennummer. Viele Grüße`).then(() => setCopied(true), () => {});
         }}>{copied ? 'Kopiert' : 'Nachricht mit Gebot kopieren'}</button>}
+        {!buy && <button className="primary full" onClick={() => { setMessage(null); setBuy({ price: centsToInput(asked || result?.bid || null), shipping: '' }); }}>Gekauft – in die Sammlung</button>}
+        {buy && <>
+          <div className="offer-inputs">
+            <label><small>Bezahlt für alle (€)</small><input inputMode="decimal" value={buy.price} onChange={(ev) => setBuy({ ...buy, price: ev.target.value })} /></label>
+            <label><small>Versand (€)</small><input inputMode="decimal" value={buy.shipping} onChange={(ev) => setBuy({ ...buy, shipping: ev.target.value })} /></label>
+          </div>
+          <p className="muted">Als Deutsch, Near Mint, Kaufdatum heute. Der Preis wird nach Wert auf die Karten verteilt.</p>
+          <button className="primary full" disabled={saving} onClick={saveBuy}>{saving ? 'Speichert…' : `${lines.length} Karte(n) speichern`}</button>
+          <button className="secondary full" onClick={() => setBuy(null)}>Abbrechen</button>
+        </>}
         <button className="secondary full" onClick={() => { if (confirm('Angebot leeren?')) { save([], ''); setWorth({}); } }}>Neues Angebot</button>
       </section>}
     </>

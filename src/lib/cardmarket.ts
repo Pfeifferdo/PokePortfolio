@@ -31,6 +31,11 @@ export function guidePrice(guide: Guide, id: number, metric: Metric, reverse = f
   return typeof v === 'number' && v > 0 ? Math.round(v * 100) : null;
 }
 
+/** Sealed hat oft keinen 7-/30-Tage-Schnitt: dann gilt der Trend (nur bei Sealed). */
+export function itemPrice(guide: Guide, id: number, metric: Metric, sealed: boolean, reverse = false): number | null {
+  return guidePrice(guide, id, metric, reverse) ?? (sealed ? guidePrice(guide, id, 'trend') : null);
+}
+
 const GERMAN: [RegExp, string][] = [
   [/top[\s-]*trainer[\s-]*box/g, 'elite trainer box'], [/\bttb\b/g, 'elite trainer box'], [/\betb\b/g, 'elite trainer box'],
   [/\bdisplay\b/g, 'booster box'], [/boosterbundle|booster[\s-]bundle/g, 'booster bundle'], [/kollektion/g, 'collection'], [/30 jahre/g, '30th'], [/jubil[aä]um/g, 'anniversary'],

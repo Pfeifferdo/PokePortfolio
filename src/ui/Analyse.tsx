@@ -3,6 +3,7 @@ import { ExternalLink, Search, Star } from 'lucide-react';
 import { CHASE, SIGNALS, loadAnalyse, loadSeries, monthly, select, shortSet, sirPacks, type Analyse as Data, type Entry, type Filter, type SignalKey } from '../lib/analyse';
 import { PULL_SOURCE } from '../data/pullraten';
 import type { Position } from '../lib/calc';
+import type { Data as Data_, Metric } from '../lib/types';
 import { EMPTY, loadWishes, saveWishes, type Wishes } from '../lib/wishes';
 import { dateDe, euro } from '../lib/format';
 import { CurveChart, MarketChart } from './Charts';
@@ -112,7 +113,7 @@ function Product({ data, e, onClose, onOpen, marked, onMark }: { data: Data; e: 
   );
 }
 
-export function Analyse({ list }: { list: Position[] }) {
+export function Analyse({ list, data: collection, metric, onChanged }: { list: Position[]; data: Data_; metric: Metric; onChanged: () => Promise<void> }) {
   const [mode, setMode] = useState<Mode>(lastMode);
   const [wishes, setWishes] = useState<Wishes>(EMPTY);
   const [ready, setReady] = useState(false);
@@ -148,7 +149,7 @@ export function Analyse({ list }: { list: Position[] }) {
     <main>
       <Head eyebrow="Kaufideen aus Preisdaten" title="Analyse" />
       <div className="segmented four">{MODES.map(([m, label]) => <button key={m} className={mode === m ? 'active' : ''} aria-pressed={mode === m} onClick={() => { lastMode = m; setMode(m); }}>{label}</button>)}</div>
-      {mode === 'offer' && <Offer />}
+      {mode === 'offer' && <Offer data={collection} metric={metric} onChanged={onChanged} />}
       {mode === 'gaps' && ready && <Gaps list={list} wishes={wishes} onWishes={changeWishes} />}
       {mode === 'wishes' && ready && <Wishlist wishes={wishes} onWishes={changeWishes} />}
       {mode === 'search' && <>
