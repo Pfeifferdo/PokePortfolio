@@ -8,6 +8,7 @@ import { EMPTY, loadWishes, saveWishes, type Wishes } from '../lib/wishes';
 import { dateDe, euro } from '../lib/format';
 import { CurveChart, MarketChart } from './Charts';
 import { Gaps } from './Gaps';
+import { Grading } from './Grading';
 import { Offer } from './Offer';
 import { Wishlist } from './Wishlist';
 import { CardImg, Head, Sheet, tone } from './common';
@@ -18,9 +19,9 @@ const money = (usd: number, rate: number | null) => (rate ? euro(Math.round(usd 
 const START: Filter = { query: '', lang: 3, group: 'chase', set: 0, maxEuro: 0, signal: 'trend', sort: 'c3' };
 // Bleibt beim Tabwechsel erhalten.
 let remembered = START;
-type Mode = 'search' | 'offer' | 'gaps' | 'wishes';
+type Mode = 'search' | 'offer' | 'gaps' | 'wishes' | 'grading';
 let lastMode: Mode = 'search';
-const MODES: [Mode, string][] = [['search', 'Suche'], ['offer', 'Angebot'], ['gaps', 'Lücken'], ['wishes', 'Wünsche']];
+const MODES: [Mode, string][] = [['search', 'Suche'], ['offer', 'Angebot'], ['gaps', 'Lücken'], ['wishes', 'Wünsche'], ['grading', 'Grading']];
 
 function Item({ e, rate, onOpen }: { e: Entry; rate: number | null; onOpen: () => void }) {
   return (
@@ -148,10 +149,11 @@ export function Analyse({ list, data: collection, metric, onChanged }: { list: P
   return (
     <main>
       <Head eyebrow="Kaufideen aus Preisdaten" title="Analyse" />
-      <div className="segmented four">{MODES.map(([m, label]) => <button key={m} className={mode === m ? 'active' : ''} aria-pressed={mode === m} onClick={() => { lastMode = m; setMode(m); }}>{label}</button>)}</div>
+      <div className="segmented five">{MODES.map(([m, label]) => <button key={m} className={mode === m ? 'active' : ''} aria-pressed={mode === m} onClick={() => { lastMode = m; setMode(m); }}>{label}</button>)}</div>
       {mode === 'offer' && <Offer data={collection} metric={metric} onChanged={onChanged} />}
       {mode === 'gaps' && ready && <Gaps list={list} wishes={wishes} onWishes={changeWishes} />}
       {mode === 'wishes' && ready && <Wishlist wishes={wishes} onWishes={changeWishes} />}
+      {mode === 'grading' && <Grading />}
       {mode === 'search' && <>
       {error && <><p className="error" role="alert">Die Analysedaten konnten nicht geladen werden. Bist du online?</p><button className="secondary full" onClick={() => setAttempt(attempt + 1)}>Erneut versuchen</button></>}
       {!data && !error && <p className="muted">Daten werden geladen…</p>}

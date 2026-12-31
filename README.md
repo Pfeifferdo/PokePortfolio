@@ -11,6 +11,10 @@ In der App: Mehr → Kartenliste exportieren → `watchlist.json` im Repository 
 Die App trägt fehlende Tage beim Öffnen nach. Karten aus der Suche und Sealed-Produkte mit Cardmarket-Nummer (aus der öffentlichen Cardmarket-Preisdatei).
 Schaltet GitHub den Zeitplan wegen Inaktivität ab: Actions → Workflow → Enable.
 
+## Neu in 1.9
+- Analyse → **Grading**: Foto entzerren, Zentrierung messen, Detailfotos, Zustands-Check, Einschätzung (PSA-Maßstab, AOG grob)
+  und Kosten-Nutzen. Alles auf dem Gerät, Fotos werden nicht gespeichert. Grenzen in `src/lib/grading.ts`.
+
 ## Neu in 1.8
 - Angebot: **Gekauft**-Knopf (legt Karten mit anteiligem Preis an) und deutscher Wert aus deinen Anpassungen.
 - Ein Handwert blockiert am selben Tag nicht mehr den automatischen Preis.
