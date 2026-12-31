@@ -69,6 +69,21 @@ export function findSpots(px: Uint8ClampedArray, rect: Rect, w = BW, h = BH, rad
 }
 
 export type Mark = 'ok' | 'small' | 'big';
+/**
+ * Vorauswahl für die Rückseite aus der Zahl der hellen Stellen je Ausschnitt. Eigene Bewertungen bleiben.
+ * Vorn und bei der Oberfläche wird bewusst nichts gesetzt: Das kann die App nicht zuverlässig.
+ */
+export function autoMarks(spots: Record<string, number>, marks: Record<string, Mark>) {
+  const next = { ...marks }, auto: string[] = [];
+  for (const r of REGIONS) {
+    const key = `back-${r.id}`;
+    if (next[key]) continue;
+    next[key] = spots[r.id] ? 'small' : 'ok';
+    auto.push(key);
+  }
+  return { marks: next, auto };
+}
+
 export const DEFECTS = [
   ['dot', 'Winziger Druckpunkt oder hauchfeiner Kratzer', 9], ['scratches', 'Mehrere Kratzer', 8], ['line', 'Drucklinie', 8],
   ['dent', 'Delle oder tiefer Kratzer', 6], ['crease', 'Knick', 4],

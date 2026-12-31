@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { REGIONS, findSpots, report, type Mark } from '../src/lib/inspect';
+import { REGIONS, autoMarks, findSpots, report, type Mark } from '../src/lib/inspect';
 
 const all = (extra: Record<string, Mark> = {}) => ({ ...Object.fromEntries(['front', 'back'].flatMap((s) => REGIONS.map((r) => [`${s}-${r.id}`, 'ok' as Mark]))), ...extra });
 const good = { front: { lr: 52, tb: 51, worst: 52 }, back: { lr: 60, tb: 55, worst: 60 }, marks: all(), defects: {}, surfaceDone: true };
@@ -24,5 +24,11 @@ describe('Genaue Prüfung', () => {
     expect(r.caps).toEqual({ Zentrierung: 9, Ecken: 9, Kanten: 8, Oberfläche: 6 });
     expect(r.grade).toBe(6);
     expect(r.findings).toHaveLength(5);
+  });
+  it('wählt nur die Rückseite vor und lässt eigene Bewertungen stehen', () => {
+    const r = autoMarks({ tl: 2 }, { 'back-tr': 'big' });
+    expect(r.marks).toMatchObject({ 'back-tl': 'small', 'back-tr': 'big', 'back-bl': 'ok' });
+    expect(r.auto).toHaveLength(REGIONS.length - 1);
+    expect(Object.keys(r.marks).some((k) => k.startsWith('front'))).toBe(false);
   });
 });

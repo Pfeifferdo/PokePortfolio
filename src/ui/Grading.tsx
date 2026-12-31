@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { Camera, RotateCcw } from 'lucide-react';
 import { H, W, centering, guessBorders, rectify, type Borders, type Point } from '../lib/grading';
-import { DEFECTS, REGIONS, SCALE, SIDE, findSpots, report, type Mark, type Rect, type SideKey, type Spot } from '../lib/inspect';
+import { DEFECTS, REGIONS, SCALE, SIDE, autoMarks, findSpots, report, type Mark, type Rect, type SideKey, type Spot } from '../lib/inspect';
 import { saveFile } from '../lib/files';
 import { euro, parseEuro } from '../lib/format';
 
 type Crop = { url: string; spots: number };
 type Side = { url: string; image: ImageData; corners: Point[]; flat?: string; borders?: Borders; cardWidth?: number; crops?: Record<string, Crop[]> };
-type State = { front?: Side; back?: Side; photos: string[]; marks: Record<string, Mark>; defects: Record<string, boolean>; surfaceDone: boolean; raw: string; graded: string; service: 'aog' | 'psa'; fee: string; shipping: string };
+type State = { front?: Side; back?: Side; photos: string[]; marks: Record<string, Mark>; defects: Record<string, boolean>; surfaceDone: boolean; auto: string[]; evaluated: boolean; raw: string; graded: string; service: 'aog' | 'psa'; fee: string; shipping: string };
 const FEES = { aog: '23,90', psa: '40,00' };
-const START: State = { photos: [], marks: {}, defects: {}, surfaceDone: false, raw: '', graded: '', service: 'aog', fee: FEES.aog, shipping: '7,00' };
+const START: State = { photos: [], marks: {}, defects: {}, surfaceDone: false, auto: [], evaluated: false, raw: '', graded: '', service: 'aog', fee: FEES.aog, shipping: '7,00' };
 // Fotos bleiben nur im Speicher (auch beim Reiterwechsel), nichts wird gesichert oder hochgeladen.
 let remembered: State = START;
 
@@ -172,7 +172,7 @@ async function collage(front: Side, back: Side, keys: string[], lines: string[])
   await saveFile(new File([blob], 'grading-pruefung.jpg', { type: 'image/jpeg' }));
 }
 
-function Inspect({ name, side, marks, onMark }: { name: SideKey; side: Side; marks: Record<string, Mark>; onMark: (m: Record<string, Mark>) => void }) {
+function Inspect({ name, side, marks, auto, onMark }: { name: SideKey; side: Side; marks: Record<string, Mark>; auto: string[]; onMark: (m: Record<string, Mark>, keys: string[]) => void }) {
   const rest = REGIONS.filter((r) => !marks[`${name}-${r.id}`] && side.crops![r.id].every((c) => !c.spots));
   return (
     <>
@@ -181,17 +181,19 @@ function Inspect({ name, side, marks, onMark }: { name: SideKey; side: Side; mar
         const key = `${name}-${r.id}`, crops = side.crops![r.id], spots = crops.reduce((n, c) => n + c.spots, 0);
         return (
           <div className="region" key={key}>
-            <p><b>{r.label}</b>{spots > 0 && <span className="negative"> · {spots} helle Stelle{spots > 1 ? 'n' : ''} markiert</span>}</p>
+            <p><b>{r.label}</b>{spots > 0 && <span className="negative"> · {spots} helle Stelle{spots > 1 ? 'n' : ''} markiert</span>}{auto.includes(key) && <small> · automatisch gewählt, bitte prüfen</small>}</p>
             <div className={r.kind === 'corners' ? 'crop corner' : 'crop'}>{crops.map((c, n) => <img key={n} src={c.url} alt={`${r.label} vergrößert`} />)}</div>
             <div className="marks">{([['ok', 'Sauber'], ['small', 'Kleine Macke'], ['big', 'Deutlich']] as const).map(([m, label]) =>
-              <button key={m} className={marks[key] === m ? 'primary' : 'secondary'} aria-pressed={marks[key] === m} onClick={() => onMark({ ...marks, [key]: m })}>{label}</button>)}</div>
+              <button key={m} className={marks[key] === m ? 'primary' : 'secondary'} aria-pressed={marks[key] === m} onClick={() => onMark({ ...marks, [key]: m }, [key])}>{label}</button>)}</div>
           </div>
         );
       })}
-      {rest.length > 0 && <button className="secondary full" onClick={() => onMark({ ...marks, ...Object.fromEntries(rest.map((r) => [`${name}-${r.id}`, 'ok' as Mark])) })}>Angesehen: die übrigen {rest.length} ohne Markierung sind sauber</button>}
+      {rest.length > 0 && <button className="secondary full" onClick={() => onMark({ ...marks, ...Object.fromEntries(rest.map((r) => [`${name}-${r.id}`, 'ok' as Mark])) }, rest.map((r) => `${name}-${r.id}`))}>Angesehen: die übrigen {rest.length} ohne Markierung sind sauber</button>}
     </>
   );
 }
+
+const lightMissing = (s: State) => Math.max(0, 2 - s.photos.length);
 
 export function Grading() {
   const [s, setState] = useState<State>(remembered);
@@ -199,11 +201,23 @@ export function Grading() {
   const [shareError, setShareError] = useState('');
   const set = (patch: Partial<State>) => setState((old) => (remembered = { ...old, ...patch }));
   const { front, back } = s;
-  const measured = !!front?.borders && !!back?.borders;
   const result = report({ front: front?.borders && centering(front.borders), back: back?.borders && centering(back.borders), marks: s.marks, defects: s.defects, surfaceDone: s.surfaceDone });
-  const done = !result.open.length;
-  const lightMissing = Math.max(0, 2 - s.photos.length);
-  const low = result.borderline || lightMissing ? Math.max(1, result.grade - 1) : result.grade;
+  const done = s.evaluated && !result.open.length && !s.auto.length;
+  const missing = [
+    !front?.borders && 'Vorderseite aufnehmen und messen',
+    !back?.borders && 'Rückseite aufnehmen und messen',
+    lightMissing(s) > 0 && `noch ${lightMissing(s)} Streiflichtfoto${lightMissing(s) > 1 ? 's' : ''}`,
+  ].filter(Boolean) as string[];
+  const frontOpen = REGIONS.filter((r) => !s.marks[`front-${r.id}`]).length;
+  const backOpen = REGIONS.filter((r) => !s.marks[`back-${r.id}`]).length;
+  const evaluate = () => {
+    const spots = Object.fromEntries(REGIONS.map((r) => [r.id, back!.crops![r.id].reduce((n, c) => n + c.spots, 0)]));
+    const next = autoMarks(spots, remembered.marks);
+    set({ marks: next.marks, auto: [...remembered.auto, ...next.auto], evaluated: true });
+  };
+  // Selbst angetippte Ausschnitte gelten nicht mehr als automatisch.
+  const mark = (marks: Record<string, Mark>, keys: string[]) => set({ marks, auto: remembered.auto.filter((k) => !keys.includes(k)) });
+  const low = result.borderline ? Math.max(1, result.grade - 1) : result.grade;
   const money = (t: string) => parseEuro(t) || 0;
   const gradedLabel = s.service === 'psa' ? `Verkaufspreis als PSA ${done ? low : '(Note folgt oben)'} (€)` : 'Verkaufspreis als AOG-Slab (€)';
   const gain = money(s.graded) - money(s.raw) - money(s.fee) - money(s.shipping);
@@ -211,7 +225,7 @@ export function Grading() {
   const setSide = (name: SideKey, side?: Side) => {
     const fresh = side?.crops !== remembered[name]?.crops;
     const keep = <T,>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).filter(([k]) => !k.startsWith(name))) as Record<string, T>;
-    set({ [name]: side, ...(fresh ? { marks: keep(remembered.marks), defects: keep(remembered.defects), surfaceDone: false } : {}) });
+    set({ [name]: side, ...(fresh ? { marks: keep(remembered.marks), defects: keep(remembered.defects), surfaceDone: false, auto: remembered.auto.filter((k) => !k.startsWith(name)), evaluated: false } : {}) });
   };
 
   return (
@@ -221,20 +235,29 @@ export function Grading() {
       <Step title="2. Rückseite" side={back} back onSide={(x) => setSide('back', x)} />
 
       <section className="panel">
-        <h2>3. Ecken und Kanten</h2>
-        {!measured ? <p className="muted">Erscheint, sobald beide Seiten gemessen sind.</p> : <>
-          <p className="muted">Jeden Ausschnitt ansehen. Kreise auf der Rückseite sind nur Verdachtsstellen (auch Glanz oder Staub). Auf der Vorderseite wird nichts automatisch markiert.</p>
-          <Inspect name="back" side={back!} marks={s.marks} onMark={(marks) => set({ marks })} />
-          <Inspect name="front" side={front!} marks={s.marks} onMark={(marks) => set({ marks })} />
-        </>}
-      </section>
-
-      <section className="panel">
-        <h2>4. Oberfläche</h2>
+        <h2>3. Streiflichtfotos</h2>
         <p className="muted">Karte unter einer Lampe kippen und mindestens zwei Fotos mit schrägem Licht aus verschiedenen Richtungen machen.</p>
         {s.photos.map((url, n) => <img key={url} src={url} alt={`Streiflicht ${n + 1}`} className={contrast ? 'light boost' : 'light'} />)}
         {s.photos.length > 0 && <button className="secondary full" aria-pressed={contrast} onClick={() => setContrast(!contrast)}>{contrast ? 'Normal anzeigen' : 'Kontrast verstärken'}</button>}
         <FileButton label={`Streiflichtfoto ${s.photos.length + 1}`} onFile={(f) => set({ photos: [...remembered.photos, URL.createObjectURL(f)] })} />
+      </section>
+
+      {!s.evaluated && <section className="panel">
+        <button className="primary full" disabled={missing.length > 0} onClick={evaluate}>Auswerten</button>
+        {missing.length > 0 && <p className="muted">Dafür fehlt: {missing.join(', ')}.</p>}
+      </section>}
+
+      {s.evaluated && <>
+      <section className="panel">
+        <h2>4. Ecken und Kanten</h2>
+        <p className="muted">Hinten ist vorausgewählt, Kreise sind nur Verdachtsstellen (auch Glanz oder Staub). Die Vorderseite bewertest du selbst.</p>
+        <Inspect name="back" side={back!} marks={s.marks} auto={s.auto} onMark={mark} />
+        <Inspect name="front" side={front!} marks={s.marks} auto={s.auto} onMark={mark} />
+      </section>
+
+      <section className="panel">
+        <h2>5. Oberfläche</h2>
+        <p className="muted">Kratzer und Dellen erkennt die App nicht. Sieh dir deine Streiflichtfotos oben und die Karte unter der Lampe an.</p>
         {(['front', 'back'] as const).map((side) => <fieldset key={side}><legend>{SIDE[side]}: Gefunden?</legend>
           {DEFECTS.map(([id, text]) => <label className="check" key={id}><input type="checkbox" checked={!!s.defects[`${side}-${id}`]} onChange={(e) => set({ defects: { ...s.defects, [`${side}-${id}`]: e.target.checked } })} /> {text}</label>)}
         </fieldset>)}
@@ -242,9 +265,21 @@ export function Grading() {
       </section>
 
       <section className="panel">
-        <h2>5. Ergebnis</h2>
-        {!done ? <p className="muted">Es fehlt noch: {result.open.join(', ')}.</p> : <p className="grade">{result.candidate && !result.borderline && !lightMissing ? <>Möglicher <b>10er</b></> : result.grade === 10 ? <>10 <b>unsicher</b></> : <>Eher <b>keine 10</b></>}</p>}
-        {done && <p className="grade">PSA etwa {low === result.grade ? (result.grade === 10 ? '10' : `${Math.max(1, result.grade - 1)}–${result.grade}`) : `${low}–${result.grade}`}</p>}
+        <h2>6. Ergebnis</h2>
+        {!done ? <>
+          <p className="grade">Vorläufig: {result.grade < 10 ? <>eher <b>keine 10</b></> : <>noch <b>offen</b></>}</p>
+          <p className="notice">Noch für dich zu tun:</p>
+          <ul className="findings">
+            {frontOpen > 0 && <li>Vorderseite: {frontOpen} Ecken/Kanten bewerten (Abschnitt 4)</li>}
+            {backOpen > 0 && <li>Rückseite: {backOpen} Ecken/Kanten bewerten (Abschnitt 4)</li>}
+            {s.auto.length > 0 && <li>{s.auto.length} automatische Haken auf der Rückseite kontrollieren</li>}
+            {!s.surfaceDone && <li>Oberfläche ansehen und bestätigen (Abschnitt 5)</li>}
+          </ul>
+          {s.auto.length > 0 && <button className="secondary full" onClick={() => set({ auto: [] })}>Ich habe die automatischen Haken kontrolliert</button>}
+        </> : <>
+          <p className="grade">{result.candidate && !result.borderline ? <>Möglicher <b>10er</b></> : result.grade === 10 ? <>10 <b>unsicher</b></> : <>Eher <b>keine 10</b></>}</p>
+          <p className="grade">PSA etwa {low === result.grade ? (result.grade === 10 ? '10' : `${Math.max(1, result.grade - 1)}–${result.grade}`) : `${low}–${result.grade}`}</p>
+        </>}
         {result.findings.length > 0 && <><h2>Gefundene Fehler ({result.findings.length})</h2>
           <ul className="findings">{result.findings.map((f) => {
             const [side, id] = f.key?.split('-') ?? [];
@@ -253,19 +288,19 @@ export function Grading() {
           })}</ul></>}
         {done && !result.findings.length && <p>Keine Fehler gefunden.</p>}
         {result.borderline && <p className="notice">Die Zentrierung vorn liegt an der Grenze (55/45). Miss noch einmal mit einem zweiten Foto.</p>}
-        {done && lightMissing > 0 && <p className="notice">Ohne zwei Streiflichtfotos ist die Oberfläche nicht sicher geprüft.</p>}
         {done && <p className="muted">Haarfeine Kratzer und flache Dellen können trotzdem unentdeckt bleiben. AOG gewichtet anders und veröffentlicht keine Zentrierungsgrenzen.</p>}
-        {measured && <button className="secondary full" onClick={async () => {
+        <button className="secondary full" onClick={async () => {
           setShareError('');
           const keys = result.findings.flatMap((f) => (f.key ? [f.key] : []));
           try { await collage(front!, back!, keys, [done ? `Einschätzung der App: bis ${result.grade}` : 'Noch nicht vollständig geprüft', ...result.findings.map((f) => f.text)]); }
           catch (e) { if ((e as Error).name !== 'AbortError') setShareError('Das Bild konnte nicht erstellt werden.'); }
-        }}>Prüfbild für zweite Meinung speichern</button>}
+        }}>Prüfbild für zweite Meinung speichern</button>
         {shareError && <p className="error">{shareError}</p>}
       </section>
+      </>}
 
       <section className="panel">
-        <h2>6. Lohnt es sich?</h2>
+        <h2>7. Lohnt es sich?</h2>
         <p className="muted">Grading kostet Geld und lohnt nur, wenn die gegradete Karte deutlich mehr bringt. Trag ein, wofür die Karte ohne und mit Note verkauft wird – diese Preise kennt die App nicht, schau bei verkauften Angeboten nach. Gebühr und Versand sind Richtwerte.{s.service === 'psa' && done && low !== result.grade && ` Gerechnet wird vorsichtig mit PSA ${low}.`}</p>
         <div className="segmented">{(['aog', 'psa'] as const).map((v) => <button key={v} className={s.service === v ? 'active' : ''} aria-pressed={s.service === v} onClick={() => set({ service: v, fee: FEES[v] })}>{v.toUpperCase()}</button>)}</div>
         <div className="offer-inputs">
