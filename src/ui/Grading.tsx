@@ -228,9 +228,16 @@ export function Grading() {
     set({ [name]: side, ...(fresh ? { marks: keep(remembered.marks), defects: keep(remembered.defects), surfaceDone: false, auto: remembered.auto.filter((k) => !k.startsWith(name)), evaluated: false } : {}) });
   };
 
+  const newCard = () => {
+    if (!confirm('Fotos und Bewertungen dieser Karte verwerfen und eine neue prüfen?')) return;
+    set({ ...START, front: undefined, back: undefined, service: remembered.service, fee: remembered.fee, shipping: remembered.shipping });
+    setContrast(false); setShareError(''); scrollTo(0, 0);
+  };
+
   return (
     <>
       <p className="muted">Vorab-Einschätzung zum Aussortieren. Die Note vergibt allein der Anbieter. Fotos bleiben auf dem iPhone und werden nicht gespeichert.</p>
+      {(front || back || s.photos.length > 0) && <button className="secondary full" onClick={newCard}>Neue Karte prüfen</button>}
       <Step title="1. Vorderseite" side={front} onSide={(x) => setSide('front', x)} />
       <Step title="2. Rückseite" side={back} back onSide={(x) => setSide('back', x)} />
 
@@ -278,7 +285,8 @@ export function Grading() {
           {s.auto.length > 0 && <button className="secondary full" onClick={() => set({ auto: [] })}>Ich habe die automatischen Haken kontrolliert</button>}
         </> : <>
           <p className="grade">{result.candidate && !result.borderline ? <>Möglicher <b>10er</b></> : result.grade === 10 ? <>10 <b>unsicher</b></> : <>Eher <b>keine 10</b></>}</p>
-          <p className="grade">PSA etwa {low === result.grade ? (result.grade === 10 ? '10' : `${Math.max(1, result.grade - 1)}–${result.grade}`) : `${low}–${result.grade}`}</p>
+          <p className="grade">Nach PSA-Maßstab etwa {low === result.grade ? (result.grade === 10 ? '10' : `${Math.max(1, result.grade - 1)}–${result.grade}`) : `${low}–${result.grade}`}</p>
+          {s.service === 'aog' && <p className="muted">Eine AOG-Note kann die App nicht vorhersagen.</p>}
         </>}
         {result.findings.length > 0 && <><h2>Gefundene Fehler ({result.findings.length})</h2>
           <ul className="findings">{result.findings.map((f) => {

@@ -8,7 +8,7 @@ import { downloadGuide, type Guide, type Product } from './lib/cardmarket';
 import type { SetPair } from './lib/german';
 import { setPairs as loadSetPairs } from './lib/tcgdex';
 import { METRIC_LABEL, type Data, type Deko, type Metric } from './lib/types';
-import { backfill, parseHistory, type PriceHistory } from './lib/sync';
+import { backfill, missingInHistory, parseHistory, type PriceHistory } from './lib/sync';
 import { today } from './lib/format';
 import Home from './ui/Home';
 import Collection, { NO_FILTERS } from './ui/Collection';
@@ -64,13 +64,13 @@ export default function App() {
       const wanted = (i: Data['items'][number]) => i.autoPrice && !i.link && !!i.cardmarketId;
       if (!forAdd && !all.items.some(wanted)) return; // ohne Sealed keinen Download
       let g = (await getMeta<Guide>('guide')) ?? null;
-      if (navigator.onLine && (!g || Date.now() - Number(localStorage.getItem('guideAt') ?? 0) > DAY / 2)) {
+      if (navigator.onLine && (Date.now() - Number(localStorage.getItem('guideAt') ?? 0) > DAY / 2)) {
         try {
+          localStorage.setItem('guideAt', String(Date.now())); // auch ein Fehlschlag zählt, sonst neuer Versuch bei jedem Öffnen
           const products = (await getMeta<Product[]>('products')) ?? [];
           g = await downloadGuide(new Set(products.length ? [...products.map((p) => p.id), ...all.items.flatMap((i) => i.cardmarketId ?? [])] : []));
           await setMeta('guide', g);
           setGuide(g);
-          localStorage.setItem('guideAt', String(Date.now()));
         } catch { /* gespeicherte Preisdatei weiter nutzen */ }
       }
       if (!g) return;
@@ -152,7 +152,7 @@ export default function App() {
       <div className="ambience" aria-hidden><i /><i /><b /></div>
       <div className="statusbar" aria-hidden />
       {!online && <p className="offline" role="status"><WifiOff size={12} /> Offline</p>}
-      {tab === 'home' && <Home list={list} expenses={data.expenses} deko={dekoImages} onOpen={setOpenId} onAdd={() => go('add')} onAll={() => go('collection')} onBackup={() => go('settings')} onRefresh={manualRefresh} refreshing={refreshing} status={status} backupDue={backupDue} />}
+      {tab === 'home' && <Home list={list} expenses={data.expenses} deko={dekoImages} onOpen={setOpenId} onAdd={() => go('add')} onAll={() => go('collection')} onBackup={() => go('settings')} onRefresh={manualRefresh} refreshing={refreshing} status={status} backupDue={backupDue} unlisted={daily ? missingInHistory(data.items, daily) : 0} />}
       {tab === 'collection' && <Collection list={list} onOpen={setOpenId} filters={filters} setFilters={setFilters} />}
       {tab === 'add' && <Add data={data} setPairs={pairs} metric={metric} guide={guide} products={products} onProducts={setProducts} onSealed={() => sealed(metric, true)} onExpense={async () => { await reload(); go('home'); }} onSaved={async (id) => { await reload(); go('collection'); setOpenId(id); sealed(metric); }} />}
       {tab === 'analyse' && <Analyse list={list} data={data} metric={metric} onChanged={reload} />}

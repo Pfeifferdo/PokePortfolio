@@ -4,6 +4,7 @@ on:
     branches: [main]
   schedule:
     - cron: '23 5 * * *' # täglich früh morgens (Uhrzeit in UTC)
+    - cron: '23 17 * * *' # nach dem Sammeln in Pokemarkt, damit die Verlaufsdaten vom selben Tag sind
   workflow_dispatch:
 permissions:
   contents: write

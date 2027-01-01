@@ -7,10 +7,10 @@ import { ValueChart } from './Charts';
 
 type Props = {
   list: Position[]; expenses: Expense[]; deko: string[]; onOpen: (id: string) => void; onAdd: () => void; onAll: () => void; onBackup: () => void;
-  onRefresh: () => Promise<void>; refreshing: boolean; status: string; backupDue: boolean;
+  onRefresh: () => Promise<void>; refreshing: boolean; status: string; backupDue: boolean; unlisted: number;
 };
 
-export default function Home({ list, expenses, deko, onOpen, onAdd, onAll, onBackup, onRefresh, refreshing, status, backupDue }: Props) {
+export default function Home({ list, expenses, deko, onOpen, onAdd, onAll, onBackup, onRefresh, refreshing, status, backupDue, unlisted }: Props) {
   const t = totals(list, expenses);
   const packs = packBalance(list, expenses);
   const chart = history(list);
@@ -55,6 +55,7 @@ export default function Home({ list, expenses, deko, onOpen, onAdd, onAll, onBac
       </div>
 
       {backupDue && <button className="notice full" onClick={onBackup}>Sichere deine Sammlung: Seit über 30 Tagen (oder noch nie) wurde kein Backup erstellt. →</button>}
+      {unlisted > 0 && <button className="notice full" onClick={onBackup}>{unlisted === 1 ? '1 Position fehlt' : `${unlisted} Positionen fehlen`} in der täglichen Preisliste. Unter „Mehr“ die Kartenliste exportieren und auf GitHub hochladen. Nach dem nächsten Lauf verschwindet der Hinweis. →</button>}
 
       <section className="section">
         <div className="section-title"><h2>Wertentwicklung</h2></div>

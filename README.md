@@ -11,6 +11,13 @@ In der App: Mehr → Kartenliste exportieren → `watchlist.json` im Repository 
 Die App trägt fehlende Tage beim Öffnen nach. Karten aus der Suche und Sealed-Produkte mit Cardmarket-Nummer (aus der öffentlichen Cardmarket-Preisdatei).
 Schaltet GitHub den Zeitplan wegen Inaktivität ab: Actions → Workflow → Enable.
 
+## Neu in 1.12
+- Grading: „Neue Karte prüfen“, Ergebnis als PSA-Maßstab gekennzeichnet.
+- Angebot: „Gekauft“ erst, wenn jede Karte einen Wert hat.
+- Zweiter täglicher Lauf am Nachmittag für aktuelle Verlaufsdaten.
+- Der Cardmarket-Download wird nach einem Fehlschlag nicht mehr bei jedem Öffnen wiederholt.
+- Hinweis auf der Übersicht, wenn Positionen in der Kartenliste fehlen.
+
 ## Neu in 1.11
 - Grading: erst alle Fotos (Vorder-, Rückseite, zwei Streiflicht), dann „Auswerten“. Rückseite wird vorausgewählt,
   offene Punkte werden benannt. Die endgültige Einschätzung gibt es erst nach deiner Kontrolle.

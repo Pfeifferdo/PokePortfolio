@@ -102,6 +102,7 @@ export function Offer({ data, metric, onChanged }: { data: Data; metric: Metric;
   async function saveBuy() {
     const price = parseEuro(buy!.price), shipping = parseEuro(buy!.shipping) ?? 0;
     if (price === null || Number.isNaN(price) || Number.isNaN(shipping)) return setMessage({ text: 'Bitte Beträge wie 210 oder 4,50 eingeben.', error: true });
+    if (lines!.some((l) => !worth[l.key])) return setMessage({ text: 'Mindestens eine Karte hat noch keinen Wert. Warte, bis die Preise geladen sind, oder trag einen „Eigenen Wert“ ein.', error: true });
     setSaving(true);
     try {
       const cards = await Promise.all(lines!.map(async (l) => {
@@ -146,7 +147,8 @@ export function Offer({ data, metric, onChanged }: { data: Data; metric: Metric;
             <label><small>Versand (€)</small><input inputMode="decimal" value={buy.shipping} onChange={(ev) => setBuy({ ...buy, shipping: ev.target.value })} /></label>
           </div>
           <p className="muted">Als Deutsch, Near Mint, Kaufdatum heute. Der Preis wird nach Wert auf die Karten verteilt.</p>
-          <button className="primary full" disabled={saving} onClick={saveBuy}>{saving ? 'Speichert…' : `${lines.length} Karte(n) speichern`}</button>
+          {priced.length < lines.length && <p className="error">Speichern geht erst, wenn jede Karte einen Wert hat – sonst würde sie mit 0 € gebucht.</p>}
+          <button className="primary full" disabled={saving || priced.length < lines.length} onClick={saveBuy}>{saving ? 'Speichert…' : `${lines.length} Karte(n) speichern`}</button>
           <button className="secondary full" onClick={() => setBuy(null)}>Abbrechen</button>
         </>}
         <button className="secondary full" onClick={() => { if (confirm('Angebot leeren?')) { save([], ''); setWorth({}); } }}>Neues Angebot</button>
