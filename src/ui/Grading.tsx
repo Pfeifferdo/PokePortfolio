@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { Camera, RotateCcw } from 'lucide-react';
-import { H, W, centering, guessBorders, rectify, type Borders, type Point } from '../lib/grading';
+import { H, W, centering, gradeWorth, guessBorders, rectify, type Borders, type Point } from '../lib/grading';
 import { DEFECTS, REGIONS, SCALE, SIDE, autoMarks, findSpots, report, type Mark, type Rect, type SideKey, type Spot } from '../lib/inspect';
 import { saveFile } from '../lib/files';
 import { euro, parseEuro } from '../lib/format';
 
 type Crop = { url: string; spots: number };
 type Side = { url: string; image: ImageData; corners: Point[]; flat?: string; borders?: Borders; cardWidth?: number; crops?: Record<string, Crop[]> };
-type State = { front?: Side; back?: Side; photos: string[]; marks: Record<string, Mark>; defects: Record<string, boolean>; surfaceDone: boolean; auto: string[]; evaluated: boolean; raw: string; graded: string; service: 'aog' | 'psa'; fee: string; shipping: string };
+type State = { front?: Side; back?: Side; photos: string[]; marks: Record<string, Mark>; defects: Record<string, boolean>; surfaceDone: boolean; auto: string[]; evaluated: boolean; raw: string; graded: string; service: 'aog' | 'psa'; fee: string; shipping: string; p10: string; p9: string; g10: string; g9: string; g8: string };
 const FEES = { aog: '23,90', psa: '40,00' };
-const START: State = { photos: [], marks: {}, defects: {}, surfaceDone: false, auto: [], evaluated: false, raw: '', graded: '', service: 'aog', fee: FEES.aog, shipping: '7,00' };
+const START: State = { photos: [], marks: {}, defects: {}, surfaceDone: false, auto: [], evaluated: false, raw: '', graded: '', service: 'aog', fee: FEES.aog, shipping: '7,00', p10: '', p9: '', g10: '', g9: '', g8: '' };
 // Fotos bleiben nur im Speicher (auch beim Reiterwechsel), nichts wird gesichert oder hochgeladen.
 let remembered: State = START;
 
@@ -219,8 +219,9 @@ export function Grading() {
   const mark = (marks: Record<string, Mark>, keys: string[]) => set({ marks, auto: remembered.auto.filter((k) => !keys.includes(k)) });
   const low = result.borderline ? Math.max(1, result.grade - 1) : result.grade;
   const money = (t: string) => parseEuro(t) || 0;
-  const gradedLabel = s.service === 'psa' ? `Verkaufspreis als PSA ${done ? low : '(Note folgt oben)'} (€)` : 'Verkaufspreis als AOG-Slab (€)';
   const gain = money(s.graded) - money(s.raw) - money(s.fee) - money(s.shipping);
+  const percentIn = (t: string) => Number(t.replace(',', '.').replace('%', '') || 0);
+  const chance = gradeWorth({ p10: percentIn(s.p10), p9: percentIn(s.p9), g10: money(s.g10), g9: money(s.g9), g8: money(s.g8), raw: money(s.raw), cost: money(s.fee) + money(s.shipping) });
   // Neues Foto: alte Bewertungen dieser Seite verwerfen.
   const setSide = (name: SideKey, side?: Side) => {
     const fresh = side?.crops !== remembered[name]?.crops;
@@ -237,7 +238,6 @@ export function Grading() {
   return (
     <>
       <p className="muted">Vorab-Einschätzung zum Aussortieren. Die Note vergibt allein der Anbieter. Fotos bleiben auf dem iPhone und werden nicht gespeichert.</p>
-      {(front || back || s.photos.length > 0) && <button className="secondary full" onClick={newCard}>Neue Karte prüfen</button>}
       <Step title="1. Vorderseite" side={front} onSide={(x) => setSide('front', x)} />
       <Step title="2. Rückseite" side={back} back onSide={(x) => setSide('back', x)} />
 
@@ -309,19 +309,26 @@ export function Grading() {
 
       <section className="panel">
         <h2>7. Lohnt es sich?</h2>
-        <p className="muted">Grading kostet Geld und lohnt nur, wenn die gegradete Karte deutlich mehr bringt. Trag ein, wofür die Karte ohne und mit Note verkauft wird – diese Preise kennt die App nicht, schau bei verkauften Angeboten nach. Gebühr und Versand sind Richtwerte.{s.service === 'psa' && done && low !== result.grade && ` Gerechnet wird vorsichtig mit PSA ${low}.`}</p>
+        <p className="muted">Grading kostet Geld und lohnt nur, wenn die gegradete Karte deutlich mehr bringt. Trag ein, wofür die Karte ohne und mit Note verkauft wird – diese Preise kennt die App nicht, schau bei verkauften Angeboten nach. Gebühr und Versand sind Richtwerte.</p>
         <div className="segmented">{(['aog', 'psa'] as const).map((v) => <button key={v} className={s.service === v ? 'active' : ''} aria-pressed={s.service === v} onClick={() => set({ service: v, fee: FEES[v] })}>{v.toUpperCase()}</button>)}</div>
         <div className="offer-inputs">
-          {([['raw', 'Wert ungegradet (€)'], ['graded', gradedLabel], ['fee', 'Grading-Gebühr (€)'], ['shipping', 'Versand hin und zurück (€)']] as const).map(([k, label]) =>
-            <label key={k}><small>{label}</small><input inputMode="decimal" value={s[k]} onChange={(e) => set({ [k]: e.target.value })} /></label>)}
+          {(s.service === 'aog'
+            ? [['raw', 'Wert ungegradet (€)'], ['graded', 'Verkaufspreis als AOG-Slab (€)'], ['fee', 'Grading-Gebühr (€)'], ['shipping', 'Versand hin und zurück (€)']] as const
+            : [['raw', 'Wert ungegradet (€)'], ['g10', 'Preis als PSA 10 (€)'], ['g9', 'Preis als PSA 9 (€)'], ['g8', 'Preis als PSA 8 (€)'], ['p10', 'Deine Chance auf 10 (%)'], ['p9', 'Deine Chance auf 9 (%)'], ['fee', 'Grading-Gebühr (€)'], ['shipping', 'Versand hin und zurück (€)']] as const
+          ).map(([k, label]) => <label key={k}><small>{label}</small><input inputMode="decimal" value={s[k]} onChange={(e) => set({ [k]: e.target.value })} /></label>)}
         </div>
-        {money(s.graded) > 0 && money(s.raw) > 0 && <p className={gain > 0 ? 'positive' : 'negative'}>{gain > 0 ? 'Mehrwert' : 'Verlust'}: <b>{euro(Math.abs(gain))}</b> gegenüber dem Verkauf ohne Grading (vor Verkaufsgebühren).</p>}
+        {s.service === 'aog' && money(s.graded) > 0 && money(s.raw) > 0 && <p className={gain > 0 ? 'positive' : 'negative'}>{gain > 0 ? 'Mehrwert' : 'Verlust'}: <b>{euro(Math.abs(gain))}</b> gegenüber dem Verkauf ohne Grading (vor Verkaufsgebühren).</p>}
+        {s.service === 'psa' && <>
+          <p className="muted">Die Chancen schätzt du selbst{done ? `; deine Prüfung ergab höchstens ${result.grade}` : ''}. Der Rest bis 100 % zählt als „8 oder schlechter“.</p>
+          {percentIn(s.p10) + percentIn(s.p9) > 100 && <p className="error">Beide Chancen zusammen dürfen höchstens 100 % sein.</p>}
+          {chance && <p className={chance.gain > 0 ? 'positive' : 'negative'}>Im Schnitt {chance.gain > 0 ? 'Mehrwert' : 'Verlust'}: <b>{euro(Math.abs(chance.gain))}</b> (vor Verkaufsgebühren). Mit <b>{chance.loss} %</b> Wahrscheinlichkeit stehst du schlechter da als ohne Grading.</p>}
+        </>}
         <p className="muted">{s.service === 'aog'
           ? 'AOG Standard ab 23,90 € bis 100 € Kartenwert (höher: 26,90 € bis 250 €, 36,90 € bis 500 €), Rückversand 6,99 €; Hinversand kommt dazu.'
           : 'PSA: 40 € ist nur ein Platzhalter nach dem US-Preis (Value 39,99 $). Europa-Preis, Versand, Zoll und Mitgliedschaft vor dem Einschicken auf psacard.com prüfen.'}</p>
-        <a className="secondary full" target="_blank" rel="noreferrer" href={`https://www.ebay.de/sch/i.html?LH_Sold=1&LH_Complete=1&_nkw=${encodeURIComponent(`pokemon ${s.service === 'aog' ? 'AOG' : 'PSA'} ${s.service === 'psa' && done ? low : ''}`)}`}>Verkaufte gegradete Karten auf eBay (Kartenname ergänzen)</a>
+        <a className="secondary full" target="_blank" rel="noreferrer" href={`https://www.ebay.de/sch/i.html?LH_Sold=1&LH_Complete=1&_nkw=${encodeURIComponent(`pokemon ${s.service === 'aog' ? 'AOG' : 'PSA'} ${s.service === 'psa' ? '10' : ''}`)}`}>Verkaufte gegradete Karten auf eBay (Kartenname ergänzen)</a>
       </section>
-      <button className="secondary full" onClick={() => { if (confirm('Fotos und Angaben verwerfen?')) { remembered = START; setState(START); window.scrollTo(0, 0); } }}>Nächste Karte</button>
+      <button className="secondary full" onClick={newCard}>Nächste Karte</button>
     </>
   );
 }

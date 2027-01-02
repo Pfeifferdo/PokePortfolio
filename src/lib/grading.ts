@@ -85,3 +85,16 @@ export function centeringCap(front: number, back: number): number {
 }
 
 export type Area = 'corners' | 'edges' | 'surface';
+
+/**
+ * Lohnt Grading, wenn die Note unsicher ist? Chancen in Prozent, Beträge in Cent.
+ * Der Rest zu 100 % zählt als „8 oder schlechter“. null, solange Angaben fehlen oder nicht passen.
+ */
+export function gradeWorth(i: { p10: number; p9: number; g10: number; g9: number; g8: number; raw: number; cost: number }) {
+  const p8 = 100 - i.p10 - i.p9;
+  if (!(i.p10 >= 0 && i.p9 >= 0 && p8 >= 0 && i.p10 + i.p9 > 0) || !i.g10 || !i.g9 || !i.g8 || !i.raw) return null;
+  const outcomes = [[i.p10, i.g10], [i.p9, i.g9], [p8, i.g8]];
+  const expected = Math.round(outcomes.reduce((n, [p, g]) => n + p * g, 0) / 100);
+  const loss = outcomes.reduce((n, [p, g]) => n + (g - i.cost < i.raw ? p : 0), 0);
+  return { expected, gain: expected - i.cost - i.raw, loss };
+}

@@ -11,6 +11,13 @@ In der App: Mehr → Kartenliste exportieren → `watchlist.json` im Repository 
 Die App trägt fehlende Tage beim Öffnen nach. Karten aus der Suche und Sealed-Produkte mit Cardmarket-Nummer (aus der öffentlichen Cardmarket-Preisdatei).
 Schaltet GitHub den Zeitplan wegen Inaktivität ab: Actions → Workflow → Enable.
 
+## Neu in 1.13
+- Angebots-Check warnt bei Preisen weit unter Marktwert (ab 10 € Wert: unter 70 % bzw. 50 %).
+- Grading (PSA): Durchschnitt aus den Chancen auf 10, 9 und „8 oder schlechter“, dazu das Verlustrisiko.
+- Kein Verkaufssignal: Der Rückvergleich (US, 2024–2026) zeigte, dass Karten nach „+30 % und −8 % vom Hoch“
+  nach 26 Wochen meist weiter gestiegen waren (Median +22 %, nur in 26 % der Fälle niedriger).
+- Ideen aus github.com/Jakeschincariol/card-skill (MIT), ohne Code-Übernahme.
+
 ## Neu in 1.12
 - Grading: „Neue Karte prüfen“, Ergebnis als PSA-Maßstab gekennzeichnet.
 - Angebot: „Gekauft“ erst, wenn jede Karte einen Wert hat.

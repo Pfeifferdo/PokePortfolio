@@ -59,12 +59,20 @@ export const LIMIT = 0.87;
 export const FEE = 0.05;
 /** Gebote auf 50 Cent abgerundet, nie über der Forderung. */
 const half = (cents: number) => Math.floor(cents / 50) * 50;
+/** Weit unter Marktwert ist ein Warnzeichen. Bei Kleinstbeträgen ist das normal, deshalb erst ab 10 € Wert. */
+export function suspicion(valueCents: number, askedCents: number): '' | 'hoch' | 'mittel' {
+  if (!askedCents || valueCents < 1000) return '';
+  const r = askedCents / valueCents;
+  return r < 0.5 ? 'hoch' : r < 0.7 ? 'mittel' : '';
+}
+
 export function judge(valueCents: number, askedCents: number) {
   const bid = Math.min(askedCents || Infinity, half(valueCents * BID));
   const limit = half(valueCents * LIMIT);
   const ratio = askedCents && valueCents ? askedCents / valueCents : null;
-  const verdict = ratio === null ? '' : ratio <= BID ? 'Sehr gut – zusagen' : ratio <= LIMIT ? 'Gut – annehmen ist in Ordnung' : ratio <= 1 ? 'Verhandeln' : 'Zu teuer';
+  const suspect = suspicion(valueCents, askedCents);
+  const verdict = ratio === null ? '' : suspect === 'hoch' ? 'Verdächtig günstig – erst Echtheit prüfen' : suspect === 'mittel' ? 'Auffällig günstig – Fotos und Verkäufer prüfen' : ratio <= BID ? 'Sehr gut – zusagen' : ratio <= LIMIT ? 'Gut – annehmen ist in Ordnung' : ratio <= 1 ? 'Verhandeln' : 'Zu teuer';
   /** Was beim Weiterverkauf zum Trend nach Gebühr gegenüber dem Gebot bliebe (ohne Versand). */
   const profit = Math.round(valueCents * (1 - FEE)) - (askedCents || bid);
-  return { bid, limit, verdict, profit };
+  return { bid, limit, verdict, profit, suspect };
 }

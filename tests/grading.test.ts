@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { centering, centeringCap, guessBorders, homography, rectify, H, W } from '../src/lib/grading';
+import { centering, centeringCap, gradeWorth, guessBorders, homography, rectify, H, W } from '../src/lib/grading';
 
 describe('Grading', () => {
   it('bildet die Zielecken genau auf die Fotoecken ab, auch schief', () => {
@@ -21,5 +21,17 @@ describe('Grading', () => {
   it('deckelt nach dem schwächsten Kriterium', () => {
     expect(centering({ left: 30, right: 25, top: 40, bottom: 40 })).toEqual({ lr: 55, tb: 50, worst: 55 });
     expect([centeringCap(55, 75), centeringCap(58, 75), centeringCap(50, 80), centeringCap(72, 50)]).toEqual([10, 9, 9, 6]);
+  });
+});
+
+describe('Lohnt Grading', () => {
+  const i = { p10: 35, p9: 45, g10: 20000, g9: 6000, g8: 4000, raw: 6000, cost: 3100 };
+  it('rechnet Durchschnitt und Verlustrisiko', () => {
+    expect(gradeWorth(i)).toEqual({ expected: 10500, gain: 1400, loss: 65 });
+  });
+  it('liefert nichts bei fehlenden oder unmöglichen Angaben', () => {
+    expect(gradeWorth({ ...i, p10: 80, p9: 40 })).toBeNull();
+    expect(gradeWorth({ ...i, g8: 0 })).toBeNull();
+    expect(gradeWorth({ ...i, p10: 0, p9: 0 })).toBeNull();
   });
 });

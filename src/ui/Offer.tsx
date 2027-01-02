@@ -13,6 +13,10 @@ type Line = { key: string; id: string; name: string; setName: string; localId: s
 
 const cents = (s: string) => parseEuro(s) || 0;
 
+function ScamHint() {
+  return <p className="notice">Weit unter Marktwert ist das häufigste Zeichen für Fälschung oder Betrug. Verlange Fotos von Vorder- und Rückseite mit einem Zettel (Name, Datum) und zahle nur mit Käuferschutz, nie per „Freunde und Familie“ oder Überweisung.</p>;
+}
+
 function Entry({ line, onChange, onRemove, onValue }: { line: Line; onChange: (p: Partial<Line>) => void; onRemove: () => void; onValue: (v: number | null) => void }) {
   const [card, setCard] = useState<CardDetail | null>(null);
   const [error, setError] = useState('');
@@ -62,6 +66,7 @@ function Entry({ line, onChange, onRemove, onValue }: { line: Line; onChange: (p
         <label><small>Eigener Wert (€)</small><input inputMode="decimal" value={line.own} placeholder={price?.trend ? (price.trend / 100).toFixed(2).replace('.', ',') : ''} onChange={(ev) => onChange({ own: ev.target.value })} /></label>
       </div>
       {result && <p>Gebot <b>{euro(result.bid)}</b> · höchstens <b>{euro(result.limit)}</b>{result.verdict && ` · ${result.verdict}`}</p>}
+      {result?.suspect && <ScamHint />}
       {others.length > 0 && <p className="notice">Gleicher Name im Set: {others.map((o) => `Nr. ${o.localId} ≈ ${euro(o.trend)}`).join(', ')}. Lass dir die Nummer bestätigen.</p>}
     </section>
   );
@@ -137,6 +142,7 @@ export function Offer({ data, metric, onChanged }: { data: Data; metric: Metric;
         </div>
         {priced.length < lines.length && <p className="error">{lines.length - priced.length} Karte(n) ohne Wert sind nicht eingerechnet. Trag einen eigenen Wert ein.</p>}
         {result && asked > 0 && <p><b>{result.verdict}.</b> Verlangt {euro(asked)}. Beim Weiterverkauf zum Wert blieben nach {FEE * 100} % Gebühr {euro(result.profit)} (ohne Versand).</p>}
+        {result?.suspect && <ScamHint />}
         {result && <button className="secondary full" onClick={async () => {
           await navigator.clipboard?.writeText(`Hallo, ich nehme ${lines.length === 1 ? 'die Karte' : `alle ${lines.length} Karten`} für ${euro(result.bid)}. Passt das? Schick mir bitte noch Fotos von Vorder- und Rückseite mit sichtbarer Kartennummer. Viele Grüße`).then(() => setCopied(true), () => {});
         }}>{copied ? 'Kopiert' : 'Nachricht mit Gebot kopieren'}</button>}
